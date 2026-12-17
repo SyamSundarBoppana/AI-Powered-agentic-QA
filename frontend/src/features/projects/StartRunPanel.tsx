@@ -103,7 +103,7 @@ export function StartRunPanel({ project, runs }: { project: Project; runs: Run[]
 /** US-09: CI can rerun the suite. The command is the spec's POST /api/runs. */
 function CiSnippet({ projectId }: { projectId: string }) {
   const [copied, setCopied] = useState(false)
-  const cmd = `curl -X POST "$QA_API_URL/api/runs" -H "Content-Type: application/json" -d '{"project":"${projectId}","auto":true,"from":"<last-run-id>"}'`
+  const cmd = `curl -X POST "$QA_API_URL/api/runs" -H "Content-Type: application/json" -b "$QA_COOKIE" -d '{"project":"${projectId}","auto":true,"from":"executor"}'`
   return (
     <div className="well p-3" data-testid="ci-snippet">
       <p className="mb-1.5 flex items-center gap-2 text-[0.82rem] font-medium">
@@ -120,7 +120,7 @@ function CiSnippet({ projectId }: { projectId: string }) {
         </button>
       </p>
       <code className="block font-mono text-[0.75rem] break-all text-muted">{cmd}</code>
-      <p className="mt-1.5 text-[0.75rem] text-dim">Authentication for CI calls is still to be agreed with the backend.</p>
+      <p className="mt-1.5 text-[0.75rem] text-dim">Reruns the latest suite. QA_COOKIE is the qa_session=… cookie from POST /api/auth/login; there is no separate CI token yet.</p>
     </div>
   )
 }

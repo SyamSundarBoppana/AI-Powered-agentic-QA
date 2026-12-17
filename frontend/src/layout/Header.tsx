@@ -1,12 +1,15 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Popover as P } from 'radix-ui'
-import { Check, ChevronsUpDown, FolderPlus, Presentation, Search } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { Check, ChevronsUpDown, FolderPlus, LogOut, Presentation, Search } from 'lucide-react'
+import { useSession } from '@/app/auth'
 import { useDemoMode } from '@/app/demo-mode'
 import { usePresentMode } from '@/app/present-mode'
 import { NEW_PROJECT, PROJECTS, projectPath, runPath } from '@/app/paths'
 import { useRun } from '@/app/run-context'
 import { useProjects } from '@/data/queries'
+import { logout } from '@/services/auth.service'
 import { Button } from '@/components/Button'
 import { Switch } from '@/components/Overlay'
 import { RunStatusChip } from '@/components/RunStatusChip'
@@ -82,6 +85,14 @@ export function Header({ onOpenPalette }: { onOpenPalette: () => void }) {
   const { demo, setDemo } = useDemoMode()
   const { present, togglePresent } = usePresentMode()
   const { run, runId } = useRun()
+  const session = useSession()
+  const qc = useQueryClient()
+  const signOut = async () => {
+    await logout()
+    // Keep the session entry itself: removing it would detach RequireAuth, and the login page would not appear.
+    qc.setQueryData(['live', 'session'], null)
+    qc.removeQueries({ queryKey: ['live'], predicate: (q) => q.queryKey[1] !== 'session' })
+  }
 
   return (
     <header className="flex h-16 items-center gap-4 border-b border-line bg-surface/90 px-6 backdrop-blur">
@@ -110,6 +121,12 @@ export function Header({ onOpenPalette }: { onOpenPalette: () => void }) {
       <div className={cn('rounded-[10px] border px-2.5 py-1.5', demo ? 'border-signal/50 bg-signal-soft' : 'border-line-strong')}>
         <Switch id="demo-toggle" checked={demo} onCheckedChange={setDemo} label="Demo mode" />
       </div>
+
+      {session.needed && session.query.data && (
+        <Button variant="ghost" size="sm" onClick={() => void signOut()} aria-label="Sign out" title={`Sign out ${session.query.data.email}`}>
+          <LogOut />
+        </Button>
+      )}
     </header>
   )
 }

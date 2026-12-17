@@ -1,12 +1,18 @@
-import fs from 'node:fs';
 import { test, expect } from '../fixtures';
-import { newSchool, csv } from '../ui/data/school.data';
-import { createSchool } from './helpers';
+import { creds } from '../support/creds';
 
-test.describe('auth (API)', () => {
-  test("S3 Unauthenticated API call is rejected with 401", async ({ request }) => {
-    const res = await request.get('/api/schools');
-    expect(res.status()).toBe(401);
-    expect((await res.json()).error).toMatch(/not logged in/i);
+test('S4 POST /api/login with valid credentials', async ({ request }) => {
+  const res = await request.post('/api/login', {
+    data: { username: creds.admin.username, password: creds.admin.password },
   });
+  expect(res.status()).toBe(200);
+});
+
+test('S5 POST /api/login with invalid credentials', async ({ request }) => {
+  const res = await request.post('/api/login', {
+    data: { username: creds.admin.username, password: 'definitely-wrong-password' },
+  });
+  expect(res.status()).toBe(401);
+  const body = await res.text();
+  expect(body).not.toMatch(/token/i);
 });

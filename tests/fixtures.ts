@@ -10,7 +10,7 @@ async function attachJson(testInfo: import('@playwright/test').TestInfo, name: s
   await testInfo.attach(name, { path: p, contentType: 'application/json' });
 }
 
-type NetRecord = { method: string; url: string; status: number; correlationId?: string; at: string };
+type NetRecord = { method: string; url: string; status: number; durationMs: number; correlationId?: string; at: string };
 const METHODS = ['get', 'post', 'put', 'patch', 'delete', 'head', 'fetch'];
 
 /**
@@ -38,7 +38,7 @@ export const test = base.extend<{
   page: async ({ page, netLog: net }, use, testInfo) => {
     const consoleErrors: string[] = [];
     page.on('response', (r) =>
-      net.push({ method: r.request().method(), url: r.url(), status: r.status(), correlationId: r.headers()['x-correlation-id'], at: new Date().toISOString() }));
+      net.push({ method: r.request().method(), url: r.url(), status: r.status(), durationMs: Math.max(0, Math.round(r.request().timing().responseStart)), correlationId: r.headers()['x-correlation-id'], at: new Date().toISOString() }));
     page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
     page.on('pageerror', (e) => consoleErrors.push(String(e)));
     await use(page);
@@ -50,8 +50,9 @@ export const test = base.extend<{
         const value = (target as any)[prop];
         if (METHODS.includes(prop)) {
           return async (...args: any[]) => {
+            const t0 = Date.now();
             const res = await value.apply(target, args);
-            net.push({ method: prop === 'fetch' ? (args[1]?.method || 'GET').toUpperCase() : prop.toUpperCase(), url: res.url(), status: res.status(), correlationId: res.headers()['x-correlation-id'], at: new Date().toISOString() });
+            net.push({ method: prop === 'fetch' ? (args[1]?.method || 'GET').toUpperCase() : prop.toUpperCase(), url: res.url(), status: res.status(), durationMs: Date.now() - t0, correlationId: res.headers()['x-correlation-id'], at: new Date().toISOString() });
             return res;
           };
         }

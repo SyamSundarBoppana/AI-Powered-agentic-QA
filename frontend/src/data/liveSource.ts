@@ -13,7 +13,7 @@ export const liveSource: DataSource = {
   startRun: svc.startRun,
   getAppMap: svc.getAppMap,
   getScenarios: svc.getScenarios,
-  approveScenario: (id, approved, comment) => svc.approveScenario(id, approved, comment),
+  approveScenario: svc.approveScenario,
   updateScenario: (s) => svc.updateScenario(s),
   getResults: svc.getResults,
   getAnalysis: svc.getAnalysis,

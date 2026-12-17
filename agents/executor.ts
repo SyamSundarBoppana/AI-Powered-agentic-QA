@@ -56,12 +56,11 @@ export async function run({ project, runId }: AgentCtx) {
       durationMs: attempts.reduce((n, a) => n + (a.duration || 0), 0),
       startedAt: attempts[0]?.startTime || new Date().toISOString(),
       retries: Math.max(0, attempts.length - 1),
-      evidence: status === 'passed' ? {} : {
+      evidence: {
         trace: rel(att('trace')), video: rel(att('video')), screenshot: rel(att('screenshot')), har: rel(har),
         network: rel(att('network.json')), console: rel(att('console.json')),
       },
     });
-    if (status === 'passed' && testDir) fs.rmSync(testDir, { recursive: true, force: true }); // keep evidence only for non-green tests
   }
   results.sort((a, b) => Number(a.scenarioId.slice(1)) - Number(b.scenarioId.slice(1)) || a.layer.localeCompare(b.layer));
 

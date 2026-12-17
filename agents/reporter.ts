@@ -10,7 +10,7 @@ const adf = (paras: (string | { code: string })[]) => ({
 });
 
 function buildTicket(group: AnalysisItem[], scenarios: Scenario[], results: Result[]): Ticket {
-  const first = group[0];
+  const first = group.find((g) => !/setup:/.test(g.evidence.error ?? '')) ?? group[0]; // prefer the test that hit the bug itself over ones that only failed in their setup
   const sc = scenarios.find((s) => s.id === first.scenarioId);
   const call = /^backend:(.+)$/.exec(first.signature)?.[1];
   const errorLine = first.evidence.logLines.find((l) => l.includes(' ERROR '))?.split(' ERROR ')[1];
@@ -25,14 +25,16 @@ function buildTicket(group: AnalysisItem[], scenarios: Scenario[], results: Resu
     mode: 'draft', action: 'drafted', title,
     stepsToReproduce: sc?.steps ?? [first.title],
     expected: sc?.expected ?? 'Operation succeeds',
-    actual: first.evidence.error?.split('\n')[0] ?? 'Test failed',
+    actual: first.evidence.error?.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 3).join(' · ') ?? 'Test failed',
     rootCause: first.explanation, severity: sev, category: first.category,
     scenarioIds: [...new Set(group.map((g) => g.scenarioId))], evidence,
     logExcerpt: [...first.evidence.logLines.filter((l) => !l.includes(' STACK ')).slice(0, 4), ...first.evidence.stackTrace.slice(0, 6)],
   };
 }
 
-async function jira(t: Ticket, runId: string, results: Result[], env: NodeJS.ProcessEnv) {
+export const jiraConfigured = (env = process.env) => !!(env.JIRA_BASE_URL && env.JIRA_EMAIL && env.JIRA_API_TOKEN && env.JIRA_PROJECT_KEY);
+/** Creates the issue, or comments when it already exists (t.key from an earlier send, else a title search). */
+export async function sendToJira(t: Ticket, runId: string, results: Result[], env = process.env) {
   const base = env.JIRA_BASE_URL!.replace(/\/$/, '');
   const auth = 'Basic ' + Buffer.from(`${env.JIRA_EMAIL}:${env.JIRA_API_TOKEN}`).toString('base64');
   const call = async (p: string, init: RequestInit = {}) => {
@@ -43,7 +45,8 @@ async function jira(t: Ticket, runId: string, results: Result[], env: NodeJS.Pro
   const body = [`Root cause: ${t.rootCause}`, `Severity: ${t.severity}`, `Expected: ${t.expected}`, `Actual: ${t.actual}`, 'Steps to reproduce:', ...t.stepsToReproduce.map((s, i) => `${i + 1}. ${s}`), 'Server log excerpt:', { code: t.logExcerpt.join('\n') }, `Affected scenarios: ${t.scenarioIds.join(', ')} (run ${runId})`];
   const jql = `project = "${env.JIRA_PROJECT_KEY}" AND statusCategory != Done AND summary ~ "\\"${t.title.replace(/["\\]/g, ' ').slice(0, 120)}\\""`;
   let found: any;
-  try { found = await call(`/rest/api/3/search/jql?jql=${encodeURIComponent(jql)}&fields=summary&maxResults=1`); }
+  if (t.key) found = { issues: [{ key: t.key }] };
+  else try { found = await call(`/rest/api/3/search/jql?jql=${encodeURIComponent(jql)}&fields=summary&maxResults=1`); }
   catch { found = await call(`/rest/api/3/search?jql=${encodeURIComponent(jql)}&fields=summary&maxResults=1`); }
   const existing = found?.issues?.[0];
   if (existing) {
@@ -60,6 +63,12 @@ async function jira(t: Ticket, runId: string, results: Result[], env: NodeJS.Pro
   return { ...t, mode: 'jira' as const, action: 'created' as const, key: created.key, url: `${base}/browse/${created.key}` };
 }
 
+export function ticketMarkdown(t: Ticket): string {
+  return [`# ${t.title}`, '', `**Severity:** ${t.severity}  `, `**Category:** ${t.category}  `, `**Scenarios:** ${t.scenarioIds.join(', ')}`, ...(t.key ? [`**Jira:** ${t.key} ${t.url ?? ''}`] : []),
+    '', '## Root cause', t.rootCause, '', '## Steps to reproduce', ...t.stepsToReproduce.map((s, i) => `${i + 1}. ${s}`), '', '## Expected', t.expected, '', '## Actual', t.actual,
+    '', '## Server log', '```', ...t.logExcerpt, '```', '', '## Evidence', ...(t.evidence.length ? t.evidence.map((e) => `- ${e}`) : ['- none']), ''].join('\n');
+}
+
 export async function run({ runId }: AgentCtx) {
   const analysis: AnalysisItem[] = exists(runId, 'analysis.json') ? readJson(runId, 'analysis.json') : [];
   const results: Result[] = readJson(runId, 'results.json');
@@ -71,14 +80,14 @@ export async function run({ runId }: AgentCtx) {
   for (const d of defects) groups.set(d.category + '|' + d.signature, [...(groups.get(d.category + '|' + d.signature) ?? []), d]);
 
   const env = process.env;
-  const jiraOn = !!(env.JIRA_BASE_URL && env.JIRA_EMAIL && env.JIRA_API_TOKEN && env.JIRA_PROJECT_KEY) && env.AUTO_CREATE_JIRA !== 'false';
+  const jiraOn = jiraConfigured(env) && env.AUTO_CREATE_JIRA !== 'false';
   const tickets: Ticket[] = [];
   for (const g of groups.values()) {
     let t = buildTicket(g, scenarios, results);
     t.evidence = t.evidence.map((e) => e.replace('RUN', runId));
     t = { ...t, title: mask(t.title), logExcerpt: t.logExcerpt.map(mask) };
     if (jiraOn) {
-      try { t = await jira(t, runId, results, env); } catch (e) { t.jiraError = (e as Error).message; log('reporter', `Jira failed, keeping draft: ${t.jiraError}`); }
+      try { t = await sendToJira(t, runId, results, env); } catch (e) { t.jiraError = (e as Error).message; log('reporter', `Jira failed, keeping draft: ${t.jiraError}`); }
     }
     tickets.push(t);
     log('reporter', `${t.action} ${t.key ?? '(local draft)'}: ${t.title}`);

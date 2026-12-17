@@ -1,28 +1,51 @@
-import fs from 'node:fs';
 import { test, expect } from '../fixtures';
 import { creds } from '../support/creds';
-import { signIn } from './pages/flows';
-import { newSchool, csv, badPassword } from './data/school.data';
-import { createSchool } from '../api/helpers';
 import { LoginPage } from './pages/LoginPage';
-import { SchoolsPage } from './pages/SchoolsPage';
-import { AddSchoolPage } from './pages/AddSchoolPage';
-import { UploadStudentsPage } from './pages/UploadStudentsPage';
+import { NavPage } from './pages/NavPage';
+import { wrongPassword } from './data/login';
 
-test.describe('auth (UI)', () => {
-  test("S1 Login with valid credentials lands on the Dashboard", async ({ page }) => {
-    const login = new LoginPage(page);
-    await login.goto();
-    await login.login(creds.admin.username, creds.admin.password);
-    await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
-  });
+test('S1 Login with valid admin credentials', async ({ page }) => {
+  const login = new LoginPage(page);
+  const nav = new NavPage(page);
+  await login.goto();
+  await login.login(creds.admin.username, creds.admin.password);
+  await expect(page).toHaveURL(/\/$/);
+  await expect(nav.dashboard).toBeVisible();
+  await expect(nav.schools).toBeVisible();
+  await expect(nav.addSchool).toBeVisible();
+  await expect(nav.logout).toBeVisible();
+});
 
-  test("S2 Login with a wrong password shows an error", async ({ page }) => {
-    const login = new LoginPage(page);
-    await login.goto();
-    await login.login(creds.admin.username, badPassword);
-    await expect(page.getByRole('alert')).toContainText(/invalid username or password/i);
-    await expect(page).toHaveURL(/\/login$/);
-  });
+test('S2 Login with empty required fields', async ({ page }) => {
+  const login = new LoginPage(page);
+  await login.goto();
+  await login.submitEmpty();
+  await expect.poll(() => login.feedbackShown()).toBe(true);
+  await expect(page).toHaveURL(/\/login/);
+});
+
+test('S3 Login with wrong password', async ({ page }) => {
+  const login = new LoginPage(page);
+  await login.goto();
+  await login.login(creds.admin.username, wrongPassword);
+  await expect(login.errorMessage).toBeVisible();
+  await expect(page).toHaveURL(/\/login/);
+});
+
+test('S26 Unauthenticated access to protected screens', async ({ page }) => {
+  await page.goto('/schools/new');
+  await expect(page).toHaveURL(/\/login/);
+  await page.goto('/schools');
+  await expect(page).toHaveURL(/\/login/);
+});
+
+test('S28 Logout ends the session', async ({ page }) => {
+  const login = new LoginPage(page);
+  const nav = new NavPage(page);
+  await login.goto();
+  await login.login(creds.admin.username, creds.admin.password);
+  await expect(nav.logout).toBeVisible();
+  await nav.logout.click();
+  await page.goto('/schools');
+  await expect(page).toHaveURL(/\/login/);
 });

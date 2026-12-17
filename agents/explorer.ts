@@ -62,7 +62,7 @@ export async function run({ project, runId }: AgentCtx) {
   const admin = credsFor(cfg, 'admin')!;
   const started = Date.now();
   const deadline = started + cfg.limits.maxMinutes * 60_000;
-  const allowed = (p: string) => cfg.allowedPaths.some((a) => p === a || p.startsWith(a + '/'));
+  const allowed = (p: string) => !cfg.allowedPaths.length || cfg.allowedPaths.some((a) => p === a || p.startsWith(a + '/'));
   const blocked = (t: string) => cfg.blockedActions.some((b) => t.toLowerCase().includes(b.toLowerCase()));
 
   const browser = await chromium.launch();

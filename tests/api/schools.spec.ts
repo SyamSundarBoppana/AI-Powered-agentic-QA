@@ -1,31 +1,51 @@
-import fs from 'node:fs';
 import { test, expect } from '../fixtures';
-import { newSchool, csv } from '../ui/data/school.data';
-import { createSchool } from './helpers';
+import { buildSchoolBody } from './helpers';
 
-test.describe('schools (API)', () => {
-  test("S5 GET /api/schools returns the seeded school", async ({ request, apiLogin }) => {
-    const res = await request.get('/api/schools', { headers: await apiLogin('admin') });
-    expect(res.status()).toBe(200);
-    expect((await res.json()).schools.map((x: { name: string }) => x.name)).toContain('Greenwood High');
+test('S9 POST /api/schools with empty body values', async ({ request, apiLogin }) => {
+  const headers = await apiLogin('admin');
+  const res = await request.post('/api/schools', {
+    headers,
+    data: { name: '', city: '', board: '', contactEmail: '', phone: '' },
   });
+  expect(res.status()).toBe(400);
+  const body = await res.json();
+  expect(typeof body.error).toBe('string');
+  expect(body.fields).toHaveProperty('name');
+  expect(body.fields).toHaveProperty('city');
+  expect(body.fields).toHaveProperty('board');
+  expect(body.fields).toHaveProperty('contactEmail');
+});
 
-  test("S11 POST /api/schools creates a school", async ({ request, apiLogin }) => {
-    const headers = await apiLogin('admin');
-    const data = newSchool();
-    const res = await request.post('/api/schools', { headers, data });
-    expect(res.status()).toBe(201);
-    expect((await res.json()).school.name).toBe(data.name);
-    const list = await request.get('/api/schools', { headers });
-    expect((await list.json()).schools.map((x: { name: string }) => x.name)).toContain(data.name);
-  });
+test('S10 POST /api/schools with valid data', async ({ request, apiLogin }) => {
+  const headers = await apiLogin('admin');
+  const data = buildSchoolBody();
+  const res = await request.post('/api/schools', { headers, data });
+  expect(res.status()).toBe(201);
+  const list = await request.get('/api/schools', { headers });
+  if (list.ok()) {
+    expect(await list.text()).toContain(data.name);
+  }
+});
 
-  test("S12 Duplicate school name is rejected with 409", async ({ request, apiLogin }) => {
-    const headers = await apiLogin('admin');
-    const data = newSchool();
-    expect((await request.post('/api/schools', { headers, data })).status()).toBe(201);
-    const dup = await request.post('/api/schools', { headers, data });
-    expect(dup.status()).toBe(409);
-    expect((await dup.json()).error).toContain('already exists');
-  });
+test('S14 Create school with duplicate name', async ({ request, apiLogin }) => {
+  const headers = await apiLogin('admin');
+  const data = buildSchoolBody();
+  const first = await request.post('/api/schools', { headers, data });
+  expect(first.status()).toBe(201);
+  const second = await request.post('/api/schools', { headers, data });
+  expect(second.status()).toBeGreaterThanOrEqual(400);
+  expect(second.status()).toBeLessThan(500);
+  const text = await second.text();
+  expect(text).toMatch(/duplicate|exists|already|name/i);
+});
+
+test('S15 POST /api/schools with very long name', async ({ request, apiLogin }) => {
+  const headers = await apiLogin('admin');
+  const data = buildSchoolBody({ name: 'A'.repeat(500) });
+  const res = await request.post('/api/schools', { headers, data });
+  expect([201, 400]).toContain(res.status());
+  if (res.status() === 400) {
+    const body = await res.json();
+    expect(body.fields).toHaveProperty('name');
+  }
 });

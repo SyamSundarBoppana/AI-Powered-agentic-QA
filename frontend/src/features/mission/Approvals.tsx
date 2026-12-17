@@ -7,7 +7,7 @@ import { casePath, runPath } from '@/app/paths'
 import { useCheckpoints, useScenarios } from '@/data/queries'
 import { useAction } from '@/data/useAction'
 import { Button, buttonClass } from '@/components/Button'
-import { ConfirmDialog, DisabledHint } from '@/components/Overlay'
+import { ConfirmDialog } from '@/components/Overlay'
 import { Panel, PanelHeader } from '@/components/Panel'
 import { cn } from '@/lib/cn'
 
@@ -45,15 +45,6 @@ export function CheckpointActions({ runId, checkpoint, size = 'sm' }: { runId: s
     })
     setComment('')
   }
-
-  if (source.mode === 'live')
-    return (
-      <DisabledHint reason="The backend API has no endpoint for checkpoint decisions yet.">
-        <Button size={size} variant="primary" disabled>
-          Approve
-        </Button>
-      </DisabledHint>
-    )
 
   const pendingCount = scenarios.data?.filter((s) => s.approved === null).length ?? 0
   const approvedCount = scenarios.data?.filter((s) => s.approved === true).length ?? 0

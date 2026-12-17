@@ -26,8 +26,8 @@ const RULES: { pattern: RegExp; replace: string | ((...m: string[]) => string) }
   },
   // Card-like numbers (13-19 digits, optional separators)
   { pattern: /\b(?:\d[ -]?){12,18}\d\b/g, replace: '•••• •••• •••• ••••' },
-  // Phone numbers (simple international/local forms)
-  { pattern: /(?<![\w.])\+?\d{1,3}[ -]?\(?\d{2,4}\)?[ -]?\d{3,4}[ -]?\d{3,4}(?![\w.])/g, replace: '•••-•••-••••' },
+  // Phone numbers (simple international/local forms); the "-" guards keep digit-heavy correlation ids readable
+  { pattern: /(?<![\w.-])\+?\d{1,3}[ -]?\(?\d{2,4}\)?[ -]?\d{3,4}[ -]?\d{3,4}(?![\w.-])/g, replace: '•••-•••-••••' },
 ]
 
 /** "Aarav Mehta" → "A•••• M••••" */

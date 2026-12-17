@@ -7,7 +7,7 @@ const HEADER = 'student_id,first_name,last_name,grade,dob';
 const first = ['Ava', 'Liam', 'Noah', 'Emma', 'Mia', 'Ethan', 'Zoe', 'Arjun', 'Diya', 'Kabir'];
 const last = ['Thompson', 'Carter', 'Reddy', 'Patel', 'Johnson', 'Brown', 'Sharma', 'Khan', 'Davis', 'Miller'];
 const row = (i: number, id = `S${String(i).padStart(3, '0')}`) =>
-  `${id},${first[(i - 1) % 10]},${last[(i - 1) % 10]},${5 + (i % 6)},20${10 - (i % 3)}-0${(i % 9) + 1}-1${i % 9}`;
+  `${id},${first[(i - 1) % 10]},${last[(i - 1) % 10]},${5 + (i % 6)},20${String(10 - (i % 3)).padStart(2, '0')}-0${(i % 9) + 1}-1${i % 9}`;
 const write = (name: string, lines: string[]) => fs.writeFileSync(path.join(dir, name), lines.join('\n') + '\n');
 
 write('valid-students.csv', [HEADER, ...Array.from({ length: 10 }, (_, i) => row(i + 1))]);

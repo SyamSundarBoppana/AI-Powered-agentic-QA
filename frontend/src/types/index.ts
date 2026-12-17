@@ -268,6 +268,8 @@ export interface TicketDraft {
 }
 
 export interface Ticket {
+  /** Backend ticket id, used to send or download it. One ticket can cover several scenarios. */
+  id?: string
   scenarioId: string
   jiraKey?: string
   url?: string

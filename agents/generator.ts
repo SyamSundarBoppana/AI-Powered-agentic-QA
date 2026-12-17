@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import { AgentCtx, AppMap, ROOT, Scenario, Screen, log, readJson, ScenariosFile } from './common';
+import { AgentCtx, AppMap, ROOT, Scenario, Screen, loadConfig, log, mask, readJson, ScenariosFile } from './common';
 import { askJSON } from './llm';
 
 const FilesSchema = z.object({ files: z.array(z.object({ path: z.string(), content: z.string() })) });
@@ -121,7 +121,17 @@ function tscErrors(): string[] {
   catch (e: any) { return String(e.stdout || e.message).split('\n').filter((l) => /^tests[\\/]/.test(l)); }
 }
 
-export async function run({ runId }: AgentCtx) {
+/** Upload files the tests may use, with their content, so the model doesn't guess names or columns. Names are masked. */
+function fixtureFiles(dir?: string) {
+  const abs = dir && path.join(ROOT, dir);
+  if (!abs || !fs.existsSync(abs)) return [];
+  return fs.readdirSync(abs).filter((f) => !/\.[jt]s$/.test(f)).map((f) => {
+    const text = fs.readFileSync(path.join(abs, f), 'utf8');
+    return { file: f, bytes: text.length, content: text.length < 2000 ? mask(text) : `${mask(text.slice(0, 200))}...` };
+  });
+}
+
+export async function run({ project, runId }: AgentCtx) {
   const sc: ScenariosFile = readJson(runId, 'scenarios.json');
   const map: AppMap = readJson(runId, 'app-map.json');
   const approved = sc.scenarios.filter((s) => s.approved);
@@ -136,8 +146,8 @@ export async function run({ runId }: AgentCtx) {
 - Title every test with its scenario id first: test('S1 <title>', ...). One test per scenario, in the layer given by the scenario.
 - Make data unique per run (the app keeps state; school names must be unique).
 - Only write files under tests/ui or tests/api. Return {"files":[{"path":"tests/ui/pages/LoginPage.ts","content":"..."}]}.`,
-    `SCENARIOS: ${JSON.stringify(approved)}\nAPP MAP: ${JSON.stringify(map)}`,
-    FilesSchema, { runId, task: 'generator', maxTokens: 12000, fallback: () => ({ files: templateFiles(approved, map) }) },
+    `SCENARIOS: ${JSON.stringify(approved)}\nAPP MAP: ${JSON.stringify(map)}\nFIXTURE FILES (for fixturePath): ${JSON.stringify(fixtureFiles(loadConfig(project).fixturesDir))}`,
+    FilesSchema, { runId, task: 'generator', maxTokens: 48000, fallback: () => ({ files: templateFiles(approved, map) }) },
   )).files;
 
   clean(); writeFiles(files);
@@ -149,7 +159,7 @@ export async function run({ runId }: AgentCtx) {
     const fixes = (await askJSON(
       'You fix TypeScript compile errors in generated Playwright tests. Return ONLY the files that need changes, in full, as {"files":[{"path","content"}]}.',
       `ERRORS:\n${errs.join('\n')}\n\nCURRENT FILES:\n${JSON.stringify(files)}`,
-      FilesSchema, { runId, task: `generator-fix-${round}`, fallback: () => ({ files: [] }) },
+      FilesSchema, { runId, task: `generator-fix-${round}`, maxTokens: 32000, fallback: () => ({ files: [] }) },
     )).files;
     if (!fixes.length) break;
     files = [...new Map([...files, ...fixes].map((f) => [f.path, f])).values()];

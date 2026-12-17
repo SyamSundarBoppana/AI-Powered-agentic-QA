@@ -62,10 +62,10 @@ test.describe('Projects', () => {
       .first()
       .setInputFiles([
         { name: 'requirements.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') },
-        { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('x') },
+        { name: 'notes.doc', mimeType: 'application/msword', buffer: Buffer.from('x') },
       ])
     await expect(page.getByText('requirements.pdf')).toBeVisible()
-    await expect(page.getByText(/notes\.txt: only \.pdf, \.doc, \.docx, \.md, \.markdown files/)).toBeVisible()
+    await expect(page.getByText(/notes\.doc: only \.pdf, \.docx, \.md, \.markdown, \.txt files/)).toBeVisible()
     await next(page)
 
     // Scope: paths must start with /

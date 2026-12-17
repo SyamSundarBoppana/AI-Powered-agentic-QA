@@ -15,19 +15,34 @@ import { runDir } from './common';
 export interface AskOptions<T> {
   runId?: string;
   task: string;                 // label for usage logging
-  maxTokens?: number;
+  maxTokens?: number;           // expected size of the answer
   fallback?: () => T | Promise<T>; // deterministic stand-in used in offline mode
 }
 
 export const isOffline = () => process.env.LLM_MODE === 'offline' || !process.env.ANTHROPIC_API_KEY;
 const model = () => process.env.LLM_MODEL || 'claude-sonnet-5-5';
 
+/** Current models think before they answer, and thinking counts toward max_tokens, so it gets this room on top of the
+ *  expected answer size (`maxTokens`). Only tokens really used are billed. */
+const THINKING_ROOM = 16_000;
+
 let client: Anthropic | undefined;
 async function callModel(system: string, messages: { role: 'user' | 'assistant'; content: string }[], maxTokens: number) {
   client ??= new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-  const res = await client.messages.create({ model: model(), max_tokens: maxTokens, system, messages });
+  // streamed: a long answer (every test file at once) could outlast a plain HTTP request
+  const res = await client.messages.stream({ model: model(), max_tokens: maxTokens + THINKING_ROOM, system, messages }).finalMessage();
   const text = res.content.map((b) => (b.type === 'text' ? b.text : '')).join('');
-  return { text, inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens };
+  const problem = res.stop_reason === 'refusal' ? 'the model declined the request' : res.stop_reason === 'max_tokens' ? 'the answer was cut off at the token limit' : undefined;
+  return { text, problem, inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens };
+}
+
+/** One tiny real call. Used by `npm run check:llm` and (cached) by GET /api/health. Never returns the key. */
+export async function checkLlm(): Promise<{ ok: boolean; mode: 'online' | 'offline'; model: string; inputTokens?: number; outputTokens?: number; reason?: string }> {
+  if (isOffline()) return { ok: false, mode: 'offline', model: model(), reason: process.env.LLM_MODE === 'offline' ? 'LLM_MODE=offline' : 'ANTHROPIC_API_KEY is not set' };
+  try {
+    const r = await callModel('Reply with the single word: ready', [{ role: 'user', content: 'ping' }], 64);
+    return { ok: true, mode: 'online', model: model(), inputTokens: r.inputTokens, outputTokens: r.outputTokens };
+  } catch (e) { return { ok: false, mode: 'online', model: model(), reason: (e as { status?: number }).status ? `Anthropic API answered HTTP ${(e as { status?: number }).status}` : 'Could not reach the Anthropic API' }; }
 }
 
 function recordUsage(runId: string | undefined, entry: Record<string, unknown>) {
@@ -62,11 +77,12 @@ export async function askJSON<T>(system: string, user: string, schema: z.ZodType
   for (let attempt = 0; attempt < 2; attempt++) {
     const r = await callModel(sys, messages, opts.maxTokens ?? 8000);
     recordUsage(opts.runId, { task: opts.task, model: model(), inputTokens: r.inputTokens, outputTokens: r.outputTokens, attempt, offline: false });
+    if (r.problem) throw new Error(`LLM task "${opts.task}" failed: ${r.problem}`);
     try {
       return schema.parse(JSON.parse(stripFences(r.text)));
     } catch (e) {
       lastErr = e instanceof Error ? e.message : String(e);
-      messages.push({ role: 'assistant', content: r.text }, { role: 'user', content: `Your reply was not valid for the required JSON shape: ${lastErr.slice(0, 1500)}\nReply again with corrected JSON only.` });
+      messages.push({ role: 'assistant', content: r.text || '(empty reply)' }, { role: 'user', content: `Your reply was not valid for the required JSON shape: ${lastErr.slice(0, 1500)}\nReply again with corrected JSON only.` });
     }
   }
   throw new Error(`LLM output for "${opts.task}" failed validation after retry: ${lastErr.slice(0, 500)}`);

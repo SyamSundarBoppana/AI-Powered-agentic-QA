@@ -1,32 +1,37 @@
 import type { ConnectionCheck, Project, ProjectInput } from '@/types'
-import { pendingContract } from './api'
+import { api, pendingContract } from './api'
 
-/**
- * Projects (US-01). The hackathon API spec has no project endpoints yet, so every
- * operation here is a pending contract: no network call, no invented data. The
- * proposed endpoints are listed in docs/frontend-backend-contract.md; when the
- * backend confirms them, replace each call and map the response onto `Project`.
- * Never import from `src/demo` in this folder.
- */
+/** Projects (US-01). Passwords, tokens and keys are sent once; the backend stores them encrypted and never returns them. */
 
-export function listProjects(): Promise<Project[]> {
-  return pendingContract('projects.list')
+const url = (id: string) => `/api/projects/${encodeURIComponent(id)}`
+
+export async function listProjects(): Promise<Project[]> {
+  return (await api.get<Project[]>('/api/projects')).data
 }
 
-export function getProject(_id: string): Promise<Project> {
-  return pendingContract('projects.get')
+export async function getProject(id: string): Promise<Project> {
+  return (await api.get<Project>(url(id))).data
+}
+
+function toForm(input: ProjectInput): FormData {
+  const { requirementFiles, openApiFile, keepRequirementIds: _ids, keepOpenApi: _keep, ...project } = input
+  const form = new FormData()
+  form.set('project', JSON.stringify(project))
+  for (const f of requirementFiles) form.append('requirements', f)
+  if (openApiFile) form.set('openapi', openApiFile)
+  return form
 }
 
 /** Checks the app URL and every test login before anything is saved (US-01 AC2). */
-export function checkProject(_input: ProjectInput, _projectId?: string): Promise<ConnectionCheck> {
-  return pendingContract('projects.check')
+export async function checkProject(input: ProjectInput, _projectId?: string): Promise<ConnectionCheck> {
+  return (await api.post<ConnectionCheck>('/api/projects/check', toForm(input))).data
 }
 
-/** Credentials and keys in `input` are sent once. The backend is expected to store them securely and never return them (NFR Security). */
-export function createProject(_input: ProjectInput): Promise<Project> {
-  return pendingContract('projects.create')
+export async function createProject(input: ProjectInput): Promise<Project> {
+  return (await api.post<Project>('/api/projects', toForm(input))).data
 }
 
+/** Not in the API yet: changing a saved project. */
 export function updateProject(_id: string, _input: ProjectInput): Promise<Project> {
   return pendingContract('projects.update')
 }

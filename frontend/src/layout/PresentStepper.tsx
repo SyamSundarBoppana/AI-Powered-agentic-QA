@@ -7,6 +7,8 @@ import { useRun } from '@/app/run-context'
 import { useAnalysis, useTickets } from '@/data/queries'
 import { cn } from '@/lib/cn'
 
+const CASE_STEPS = ['Case file', 'Ticket', 'Self-heal']
+
 /**
  * Demo-order stepper shown in Presentation mode. Follows the hackathon's 7-minute demo script:
  * create a project › watch the agents › map › scenarios › code › results › the two failures
@@ -24,6 +26,8 @@ export function PresentStepper() {
   const defect = analysis.data?.find((a) => a.category === 'backend_defect')?.scenarioId ?? analysis.data?.[0]?.scenarioId
   const script = analysis.data?.find((a) => a.category === 'script_issue')?.scenarioId
   const ticketCase = tickets.data?.[0]?.scenarioId ?? defect
+  // These links point at a case, so they stay disabled until it is known (otherwise they open the wrong page).
+  const loading = analysis.isLoading || tickets.isLoading
   const onRun = (id: string | undefined, p: string) => !!id && p.startsWith(`/runs/${id}`)
 
   const steps = [
@@ -87,6 +91,7 @@ export function PresentStepper() {
               <li key={s.label} className="flex flex-1 items-center last:flex-none">
                 <button
                   type="button"
+                  disabled={loading && CASE_STEPS.includes(s.label)}
                   onClick={() => navigate(s.href)}
                   aria-current={active ? 'step' : undefined}
                   className={cn(

@@ -16,6 +16,6 @@ export default defineConfig({
     baseURL: process.env.TARGET_URL || 'http://localhost:4000',
     trace: 'retain-on-failure',
     video: 'retain-on-failure',
-    screenshot: 'only-on-failure',
+    screenshot: 'on' /* evidence for passing tests too; video and trace only on failure */,
   },
 });
