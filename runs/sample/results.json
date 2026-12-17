@@ -1,0 +1,11 @@
+[
+  { "scenarioId": "S1", "title": "Login with valid credentials lands on Schools", "layer": "ui", "status": "passed", "error": null, "durationMs": 410, "startedAt": "2026-12-17T09:00:23.100Z", "retries": 0, "evidence": {} },
+  { "scenarioId": "S2", "title": "Admin adds a school through the form and continues to student upload", "layer": "ui", "status": "failed",
+    "error": "TimeoutError: locator.click: Timeout 5000ms exceeded.\nCall log:\n  - waiting for getByTestId('submit-school')\n", "durationMs": 10950, "startedAt": "2026-12-17T09:00:24.000Z", "retries": 1,
+    "evidence": { "trace": "evidence/ui-schools-S2-retry1/trace.zip", "video": "evidence/ui-schools-S2-retry1/video.webm", "screenshot": "evidence/ui-schools-S2-retry1/test-failed-1.png", "har": "evidence/ui-schools-S2-retry1/network.har", "network": "evidence/ui-schools-S2-retry1/attachments/network-json.json", "console": "evidence/ui-schools-S2-retry1/attachments/console-json.json" } },
+  { "scenarioId": "S3", "title": "POST /api/schools creates a school", "layer": "api", "status": "failed",
+    "error": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 201\nReceived: 500", "durationMs": 40, "startedAt": "2026-12-17T09:00:35.000Z", "retries": 1,
+    "evidence": { "trace": "evidence/api-schools-S3-retry1/trace.zip", "network": "evidence/api-schools-S3-retry1/attachments/network-json.json" } },
+  { "scenarioId": "S4", "title": "Duplicate school name is rejected with 409", "layer": "api", "status": "flaky", "error": "Error: connect ECONNRESET", "durationMs": 220, "startedAt": "2026-12-17T09:00:36.000Z", "retries": 1,
+    "evidence": { "trace": "evidence/api-schools-S4/trace.zip" } }
+]

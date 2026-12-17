@@ -1,0 +1,12 @@
+[
+  { "scenarioId": "S2", "title": "Admin adds a school through the form and continues to student upload", "layer": "ui", "category": "script_issue", "ruleCategory": "script_issue", "confidence": 0.85,
+    "explanation": "The Submit button can no longer be found by test id \"submit-school\". The server answered every request normally, so the page object's locator is stale rather than the app being broken.",
+    "rule": "locator not found / timed out waiting on a locator; server and API behaved normally", "signature": "script:getByTestId('submit-school')",
+    "evidence": { "error": "TimeoutError: locator.click: Timeout 5000ms exceeded.\nCall log:\n  - waiting for getByTestId('submit-school')\n", "logLines": ["2026-12-17T09:00:24.410Z cid=a51f19cdee1c GET /schools/new 200"], "stackTrace": [], "correlationIds": ["7ec4cffc53fc", "a51f19cdee1c"], "consoleErrors": [], "pairedApiResult": null, "apiStatuses": [200] } },
+  { "scenarioId": "S3", "title": "POST /api/schools creates a school", "layer": "api", "category": "backend_defect", "ruleCategory": "backend_defect", "confidence": 0.95,
+    "explanation": "POST /api/schools throws while inserting the school (connection pool exhausted), so the API returns 500 for a valid request.",
+    "rule": "API returned 5xx (POST /api/schools 500)", "signature": "backend:POST /api/schools 500",
+    "evidence": { "error": "Expected: 201\nReceived: 500",
+      "logLines": ["2026-12-17T09:00:35.440Z cid=919dc9d326f9 POST /api/schools 500", "2026-12-17T09:00:35.440Z cid=919dc9d326f9 POST /api/schools 500 ERROR Simulated database failure: connection pool exhausted while inserting into schools"],
+      "stackTrace": ["Error: Simulated database failure: connection pool exhausted while inserting into schools", "at <anonymous> (target-app/server.ts:175:22)"], "correlationIds": ["919dc9d326f9"], "consoleErrors": [], "pairedApiResult": null, "apiStatuses": [200, 500] } }
+]

@@ -1,0 +1,13 @@
+{
+  "scenarios": [
+    { "id": "S1", "title": "Login with valid credentials lands on Schools", "type": "positive", "layer": "ui", "steps": ["Open /login", "Enter valid admin username and password", "Click Sign in"], "expected": "User is redirected to the Schools page", "requirementId": "R1", "kind": "login_ok", "approved": true },
+    { "id": "S2", "title": "Admin adds a school through the form and continues to student upload", "type": "positive", "layer": "ui", "steps": ["Login as admin", "Click Add School", "Fill name, city and contact email", "Click Submit"], "expected": "User lands on the Upload Students page for the new school", "requirementId": "R3", "kind": "add_school_ui", "approved": true },
+    { "id": "S3", "title": "POST /api/schools creates a school", "type": "positive", "layer": "api", "steps": ["Login via API as admin", "POST /api/schools with valid data"], "expected": "201 and the school appears in GET /api/schools", "requirementId": "R3", "kind": "add_school_api", "approved": true },
+    { "id": "S4", "title": "Duplicate school name is rejected with 409", "type": "negative", "layer": "api", "steps": ["Create a school via API", "Create another school with the same name"], "expected": "409 with a message naming the duplicate", "requirementId": "R3", "kind": "add_school_dup_api", "approved": false }
+  ],
+  "coverage": [
+    { "requirementId": "R1", "title": "Authentication", "scenarioIds": ["S1"], "covered": true },
+    { "requirementId": "R3", "title": "Add school (admin only)", "scenarioIds": ["S2", "S3", "S4"], "covered": true },
+    { "requirementId": "R5", "title": "Student search and export", "scenarioIds": [], "covered": false }
+  ]
+}

@@ -1,0 +1,8 @@
+[
+  { "key": "QA-12", "url": "https://example.atlassian.net/browse/QA-12", "mode": "jira", "action": "created",
+    "title": "[Backend] POST /api/schools 500 fails: Simulated database failure: connection pool exhausted while inserting into schools",
+    "stepsToReproduce": ["Login via API as admin", "POST /api/schools with valid data"], "expected": "201 and the school appears in GET /api/schools",
+    "actual": "HTTP 500 Internal server error", "rootCause": "POST /api/schools throws while inserting the school (connection pool exhausted).", "severity": "high", "category": "backend_defect",
+    "scenarioIds": ["S3"], "evidence": ["runs/sample/evidence/api-schools-S3-retry1/trace.zip"],
+    "logExcerpt": ["2026-12-17T09:00:35.440Z cid=919dc9d326f9 POST /api/schools 500", "Error: Simulated database failure: connection pool exhausted while inserting into schools"] }
+]

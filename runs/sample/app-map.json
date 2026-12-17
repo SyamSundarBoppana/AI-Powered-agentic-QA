@@ -1,0 +1,38 @@
+{
+  "baseUrl": "http://localhost:4000",
+  "exploredAt": "2026-12-17T09:00:08.000Z",
+  "screens": [
+    { "url": "/login", "title": "Login", "fields": [
+        { "label": "Username", "name": "username", "type": "text", "testId": "login-username", "required": false },
+        { "label": "Password", "name": "password", "type": "password", "testId": "login-password", "required": false } ],
+      "buttons": [{ "text": "Sign in", "testId": "login-submit" }], "links": [], "hasFileInput": false },
+    { "url": "/schools", "title": "Schools", "fields": [], "buttons": [],
+      "links": [{ "text": "Add School", "href": "/schools/new", "testId": "add-school-link" }], "hasFileInput": false },
+    { "url": "/schools/new", "title": "Add School", "fields": [
+        { "label": "School name", "name": "name", "type": "text", "testId": "school-name", "required": true },
+        { "label": "City", "name": "city", "type": "text", "testId": "school-city", "required": true },
+        { "label": "Contact email", "name": "contactEmail", "type": "email", "testId": "school-email", "required": true } ],
+      "buttons": [{ "text": "Submit", "testId": "submit-school" }], "links": [], "hasFileInput": false },
+    { "url": "/schools/:id/students", "title": "Upload Students", "fields": [
+        { "label": "Students CSV file", "name": "file", "type": "file", "testId": "students-file", "required": false } ],
+      "buttons": [{ "text": "Upload", "testId": "upload-submit" }], "links": [], "hasFileInput": true }
+  ],
+  "apiCalls": [
+    { "method": "POST", "path": "/api/login", "status": 200, "requestBody": { "username": "admin", "password": "***" }, "responseShape": { "token": "string", "username": "string", "role": "string" }, "asUser": "admin", "screen": "/login" },
+    { "method": "POST", "path": "/api/schools", "status": 201, "requestBody": { "name": "Riverside Academy 4821", "city": "Springfield", "contactEmail": "office4821@riverside-academy.example" }, "responseShape": { "school": { "id": "string", "name": "string", "city": "string", "contactEmail": "string", "studentCount": "number" } }, "asUser": "admin", "screen": "/schools/new" },
+    { "method": "POST", "path": "/api/schools/:id/students", "status": 201, "requestBody": { "multipart": true, "file": "valid-students.csv" }, "responseShape": { "imported": "number" }, "asUser": "admin", "screen": "/schools/:id/students" }
+  ],
+  "transitions": [
+    { "from": "/login", "to": "/schools", "via": "Submit login form", "kind": "submit" },
+    { "from": "/schools", "to": "/schools/new", "via": "Add School", "kind": "link" },
+    { "from": "/schools/new", "to": "/schools/:id/students", "via": "Submit \"Submit\"", "kind": "submit" },
+    { "from": "/schools/new", "to": "/schools", "via": "Schools", "kind": "nav" }
+  ],
+  "journeys": [{ "name": "Login > Schools > Add School > Upload Students", "steps": ["Login", "Schools", "Add School", "Upload Students"] }],
+  "featureCoverage": [
+    { "featureId": "R1", "status": "found", "evidence": "matched: authentication" },
+    { "featureId": "R3", "status": "found", "evidence": "matched: school" },
+    { "featureId": "R5", "status": "not found", "evidence": "crawler never reached a screen/API matching \"Student search and export\"" }
+  ],
+  "stats": { "pagesVisited": 4, "durationMs": 6200, "stoppedBy": "queue exhausted" }
+}

@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "module": "nodenext", "moduleResolution": "nodenext",
+    "strict": true, "esModuleInterop": true, "skipLibCheck": true, "resolveJsonModule": true,
+    "noEmit": true, "types": ["node"]
+  },
+  "include": ["agents", "target-app", "backend", "shared", "drizzle.config.ts", "orchestrator.ts", "playwright.config.ts", "tests"]
+}

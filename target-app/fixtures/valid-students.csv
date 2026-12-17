@@ -1,0 +1,4 @@
+student_id,name,grade,guardian_email
+S001,Ava Thompson,5,ava.guardian@example.com
+S002,Liam Carter,6,liam.guardian@example.com
+S003,Noah Williams,5,noah.guardian@example.com

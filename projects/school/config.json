@@ -1,0 +1,18 @@
+{
+  "name": "school",
+  "baseUrlEnv": "TARGET_URL",
+  "defaultBaseUrl": "http://localhost:4000",
+  "loginPath": "/login",
+  "loginApiPath": "/api/login",
+  "credentials": {
+    "admin": { "usernameEnv": "TARGET_USER", "passwordEnv": "TARGET_PASSWORD" },
+    "teacher": { "usernameEnv": "TEACHER_USER", "passwordEnv": "TEACHER_PASSWORD" }
+  },
+  "allowedPaths": ["/login", "/schools"],
+  "blockedActions": ["Logout", "Delete", "Remove"],
+  "limits": { "maxPages": 25, "maxMinutes": 5 },
+  "uploadFixture": "target-app/fixtures/valid-students.csv",
+  "fixturesDir": "target-app/fixtures",
+  "serverLog": "target-app/server.log",
+  "requirementsFile": "requirements.md"
+}

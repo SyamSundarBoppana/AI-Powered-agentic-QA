@@ -1,0 +1,47 @@
+{
+  "name": "agentic-qa",
+  "version": "1.0.0",
+  "description": "AI-powered agentic QA framework",
+  "scripts": {
+    "app": "tsx target-app/server.ts",
+    "app:bugs": "cross-env BUG_500=1 BUG_SELECTOR=1 tsx target-app/server.ts",
+    "qa": "tsx orchestrator.ts --project=school --auto",
+    "qa:rerun": "tsx orchestrator.ts --project=school --from=executor",
+    "test": "playwright test",
+    "dashboard": "tsx backend/server.ts",
+    "typecheck": "tsc --noEmit",
+    "db:up": "docker compose up -d --wait db",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx backend/db/migrate.ts",
+    "db:seed": "tsx backend/db/seed.ts",
+    "db:reset": "tsx backend/db/reset.ts",
+    "db:export": "tsx backend/db/export.ts",
+    "api": "tsx backend/server.ts"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "drizzle-orm": "^0.45.4",
+    "express": "^5.3.0",
+    "multer": "^2.5.0",
+    "postgres": "^4.3.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/multer": "^2.3.0",
+    "@types/node": "^26.6.12",
+    "cross-env": "^10.1.0",
+    "drizzle-kit": "^0.31.11",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2"
+  },
+  "private": true
+}

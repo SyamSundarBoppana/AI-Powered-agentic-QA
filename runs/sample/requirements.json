@@ -1,0 +1,5 @@
+{ "features": [
+  { "id": "R1", "title": "Authentication", "expectedBehaviours": ["Users sign in with a username and password", "Invalid credentials show a clear error"] },
+  { "id": "R3", "title": "Add school (admin only)", "expectedBehaviours": ["Admin can add a school with name, city and contact email", "Duplicate school names are rejected"] },
+  { "id": "R5", "title": "Student search and export", "expectedBehaviours": ["Staff can search students and export a report"] }
+] }

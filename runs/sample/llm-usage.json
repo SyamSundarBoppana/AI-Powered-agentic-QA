@@ -1,0 +1,4 @@
+[
+  { "at": "2026-12-17T09:00:02.000Z", "task": "requirements", "model": "claude-sonnet-5-5", "inputTokens": 640, "outputTokens": 410, "attempt": 0, "offline": false },
+  { "at": "2026-12-17T09:00:14.000Z", "task": "planner", "model": "claude-sonnet-5-5", "inputTokens": 3100, "outputTokens": 1800, "attempt": 0, "offline": false }
+]

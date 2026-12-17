@@ -1,0 +1,9 @@
+node_modules
+.env
+runs/*/evidence
+runs/latest
+test-results
+playwright-report
+target-app/server.log
+runs/*-export
+runs/*/.db-export

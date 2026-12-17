@@ -1,0 +1,19 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: agentic-qa-db
+    environment:
+      POSTGRES_USER: qa
+      POSTGRES_PASSWORD: qa
+      POSTGRES_DB: agentic_qa
+    ports:
+      - "${DB_PORT:-5433}:5432"
+    volumes:
+      - agentic_qa_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qa -d agentic_qa"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+volumes:
+  agentic_qa_pgdata:
