@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 800" width="1280" height="800" font-family="Helvetica, Arial, sans-serif">
+  <rect width="1280" height="800" fill="#f4f6fa"/>
+  <rect width="1280" height="56" fill="#1f3a68"/>
+  <text x="28" y="35" fill="#fff" font-size="20" font-weight="700">Brightpath Schools</text>
+  <text x="1040" y="35" fill="#c9d6ee" font-size="14">qa.admin · Sign out</text>
+  <rect x="0" y="56" width="220" height="744" fill="#fff"/>
+  <text x="28" y="100" fill="#1f3a68" font-size="15" font-weight="700">Schools</text>
+  <text x="28" y="134" fill="#5b6475" font-size="15">Students</text>
+  <text x="28" y="168" fill="#5b6475" font-size="15">Dashboard</text>
+  <text x="260" y="110" fill="#111827" font-size="28" font-weight="700">Add school</text>
+  <rect x="260" y="135" width="720" height="560" rx="10" fill="#fff" stroke="#e3e7ef"/>
+  <text x="290" y="180" fill="#374151" font-size="14">School name</text>
+  <rect x="290" y="190" width="660" height="40" rx="6" fill="#fff" stroke="#cfd6e3"/>
+  <text x="304" y="216" fill="#111827" font-size="15">Riverside Primary</text>
+  <text x="290" y="258" fill="#374151" font-size="14">School code</text>
+  <rect x="290" y="268" width="320" height="40" rx="6" fill="#fff" stroke="#cfd6e3"/>
+  <text x="304" y="294" fill="#111827" font-size="15">RSP-014</text>
+  <text x="630" y="258" fill="#374151" font-size="14">District</text>
+  <rect x="630" y="268" width="320" height="40" rx="6" fill="#fff" stroke="#cfd6e3"/>
+  <text x="644" y="294" fill="#9aa3b5" font-size="15">North Valley</text>
+  <text x="290" y="336" fill="#374151" font-size="14">Principal email</text>
+  <rect x="290" y="346" width="660" height="40" rx="6" fill="#fff" stroke="#cfd6e3"/>
+  <text x="304" y="372" fill="#111827" font-size="15">a•••@brightpath.example</text>
+  <text x="290" y="414" fill="#374151" font-size="14">Address</text>
+  <rect x="290" y="424" width="660" height="80" rx="6" fill="#fff" stroke="#cfd6e3"/>
+  <text x="304" y="452" fill="#111827" font-size="15">12 Mill Lane</text>
+  <rect x="290" y="620" width="150" height="44" rx="8" fill="#1f3a68"/>
+  <text x="365" y="648" fill="#fff" font-size="15" font-weight="700" text-anchor="middle">Save school</text>
+  <text x="470" y="648" fill="#5b6475" font-size="15">Cancel</text>
+  <rect x="860" y="80" width="390" height="70" rx="10" fill="#fff1f1" stroke="#f3b4b4"/>
+  <circle cx="890" cy="115" r="12" fill="#e5484d"/><text x="890" y="120" fill="#fff" font-size="15" font-weight="700" text-anchor="middle">!</text>
+  <text x="914" y="110" fill="#8a1c1c" font-size="15" font-weight="700">Something went wrong.</text>
+  <text x="914" y="132" fill="#8a1c1c" font-size="14">Please try again.</text>
+  <text x="1260" y="790" fill="#9aa3b5" font-size="12" text-anchor="end">SAMPLE SCREENSHOT · demo data</text>
+</svg>

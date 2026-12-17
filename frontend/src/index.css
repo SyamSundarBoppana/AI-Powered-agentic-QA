@@ -1,0 +1,162 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/space-grotesk';
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/jetbrains-mono';
+
+/*
+ * QA Flight Recorder theme. Light only (no dark mode).
+ * One signal colour (amber) for agent activity, checkpoints and focus.
+ * Verdict colours are tuned for text on white (WCAG AA, 4.5:1 or better).
+ */
+@theme {
+  --font-display: 'Space Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Surfaces: page, card, inset well */
+  --color-ink: #f4f6f9;
+  --color-surface: #ffffff;
+  --color-raised: #f1f4f8;
+  --color-hover: #e8ecf2;
+  --color-line: #e2e7ee;
+  --color-line-strong: #c9d1dc;
+
+  /* Text */
+  --color-fg: #101828;
+  --color-muted: #475467;
+  --color-dim: #667085;
+
+  /* Signal: readable amber for text and borders, bright amber for glows and fills */
+  --color-signal: #b54708;
+  --color-signal-bright: #f59e0b;
+  --color-signal-soft: #fef4e2;
+
+  /* Verdicts */
+  --color-v-backend: #d92d20;
+  --color-v-frontend: #c4320a;
+  --color-v-script: #4e5ae8;
+  --color-v-env: #026aa2;
+  --color-v-data: #7a2ee6;
+  --color-v-pass: #067647;
+
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.05), 0 1px 3px rgb(16 24 40 / 0.04);
+  --shadow-pop: 0 12px 32px -8px rgb(16 24 40 / 0.18), 0 4px 8px -4px rgb(16 24 40 / 0.08);
+
+  --animate-pulse-signal: pulse-signal 1.6s ease-in-out infinite;
+  --animate-blink: blink 1s steps(2, start) infinite;
+
+  @keyframes pulse-signal {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 rgb(245 158 11 / 0.45), 0 0 18px rgb(245 158 11 / 0.2);
+    }
+    50% {
+      box-shadow: 0 0 0 5px rgb(245 158 11 / 0), 0 0 26px rgb(245 158 11 / 0.32);
+    }
+  }
+  @keyframes blink {
+    to {
+      visibility: hidden;
+    }
+  }
+}
+
+@layer base {
+  html {
+    /* Projector-first: 15px base. Presentation mode scales everything by 15%. */
+    font-size: 15px;
+    color-scheme: light;
+    background: var(--color-ink);
+  }
+  html[data-present='true'] {
+    font-size: 17.25px;
+  }
+  body {
+    @apply bg-ink font-sans text-fg antialiased;
+    min-height: 100vh;
+    /* Subtle grid texture, like chart paper */
+    background-image:
+      linear-gradient(rgb(16 24 40 / 0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(16 24 40 / 0.03) 1px, transparent 1px);
+    background-size: 32px 32px;
+    background-attachment: fixed;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-display tracking-tight;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-signal);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  ::selection {
+    background: rgb(245 158 11 / 0.28);
+  }
+  input[type='checkbox'],
+  input[type='radio'] {
+    accent-color: var(--color-fg);
+  }
+}
+
+@utility tnum {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+@utility scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(16 24 40 / 0.2) transparent;
+}
+
+@utility panel {
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 14px;
+  box-shadow: var(--shadow-card);
+}
+
+/* Inset well for logs, code and terminal-style output */
+@utility well {
+  background: var(--color-raised);
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+}
+
+/* React Flow: blend into the theme */
+.react-flow {
+  --xy-background-color: transparent;
+  --xy-edge-stroke: rgb(16 24 40 / 0.28);
+  --xy-edge-stroke-width: 1.5;
+  --xy-controls-button-background-color: var(--color-surface);
+  --xy-controls-button-background-color-hover: var(--color-raised);
+  --xy-controls-button-color: var(--color-fg);
+  --xy-controls-button-border-color: var(--color-line);
+  --xy-attribution-background-color: transparent;
+}
+.react-flow__controls {
+  box-shadow: var(--shadow-card);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.react-flow__attribution {
+  background: transparent;
+  opacity: 0.6;
+}
+.react-flow__attribution a {
+  color: var(--color-dim);
+}
