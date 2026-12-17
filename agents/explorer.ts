@@ -44,7 +44,7 @@ async function dataFor(runId: string, screen: Screen): Promise<Record<string, st
       const v = /e-?mail/.test(k) || f.type === 'email' ? `office${suffix}@riverside-academy.example`
         : /city|town/.test(k) ? 'Springfield'
         : /name/.test(k) ? `Riverside Academy ${suffix}`
-        : /phone/.test(k) ? '555-0142' : `Sample ${suffix}`;
+        : /phone/.test(k) ? '9876543210' : `Sample ${suffix}`;
       return [f.name, v];
     })),
   });
@@ -151,7 +151,8 @@ export async function run({ project, runId }: AgentCtx) {
         if (f.type === 'file') {
           const fx = cfg.uploadFixture && path.join(ROOT, cfg.uploadFixture);
           if (fx && fs.existsSync(fx)) await loc.setInputFiles(fx);
-        } else if (values[f.name] !== undefined) await loc.fill(values[f.name]);
+        } else if (f.type.startsWith('select')) await loc.selectOption({ index: 1 });
+        else if (values[f.name] !== undefined) await loc.fill(values[f.name]);
       }
       const before = page.url();
       await Promise.all([btn.click(), page.waitForResponse((r) => r.url().includes('/api/'), { timeout: 5000 }).catch(() => {})]);
@@ -180,8 +181,8 @@ export async function run({ project, runId }: AgentCtx) {
   // ---- feature coverage ("not found" if the crawler never reached it) ----
   const features: Feature[] = readJson(runId, 'requirements.json').features;
   const mapText = [...screens.values()].map((s) => `${s.url} ${s.title} ${s.fields.map((f) => f.label).join(' ')} ${s.buttons.map((b) => b.text).join(' ')} ${s.links.map((l) => l.text).join(' ')}`).join(' ').toLowerCase() + ' ' + apiCalls.map((a) => a.path).join(' ');
-  const SYN: Record<string, string[]> = { authentication: ['login', 'password', 'sign in'] };
-  const STOP = new Set(['and', 'the', 'only', 'list', 'for', 'with', 'admin', 'view', 'page', 'add']);
+  const SYN: Record<string, string[]> = { authentication: ['login', 'password', 'sign in'], access: ['add school', 'upload students'] /* role-restricted screens exist */ };
+  const STOP = new Set(['and', 'the', 'only', 'list', 'for', 'with', 'admin', 'view', 'page', 'add', 'control']);
   const heuristic = () => ({
     coverage: features.map((f) => {
       const kws = f.title.toLowerCase().replace(/[^a-z ]/g, ' ').split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w));

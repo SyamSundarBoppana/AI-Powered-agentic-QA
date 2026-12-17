@@ -8,7 +8,7 @@
     "admin": { "usernameEnv": "TARGET_USER", "passwordEnv": "TARGET_PASSWORD" },
     "teacher": { "usernameEnv": "TEACHER_USER", "passwordEnv": "TEACHER_PASSWORD" }
   },
-  "allowedPaths": ["/login", "/schools"],
+  "allowedPaths": ["/", "/login", "/schools"],
   "blockedActions": ["Logout", "Delete", "Remove"],
   "limits": { "maxPages": 25, "maxMinutes": 5 },
   "uploadFixture": "target-app/fixtures/valid-students.csv",

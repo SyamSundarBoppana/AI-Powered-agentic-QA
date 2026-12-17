@@ -1,1 +1,2 @@
-this is not a csv file, just plain text
+This is not a CSV file.
+It is plain text.

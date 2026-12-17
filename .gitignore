@@ -7,3 +7,4 @@ playwright-report
 target-app/server.log
 runs/*-export
 runs/*/.db-export
+target-app/fixtures/large-file.csv

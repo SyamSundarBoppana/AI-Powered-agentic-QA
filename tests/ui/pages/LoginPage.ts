@@ -6,12 +6,14 @@ export class LoginPage {
   readonly usernameField: Locator;
   readonly passwordField: Locator;
   readonly signInButton: Locator;
+  readonly submitButton: Locator;
 
   constructor(readonly page: Page) {
     this.heading = page.getByRole('heading', { name: "Login" });
     this.usernameField = page.getByTestId("login-username");
     this.passwordField = page.getByTestId("login-password");
     this.signInButton = page.getByTestId("login-submit");
+    this.submitButton = page.getByTestId("login-submit");
   }
 
   async goto() {

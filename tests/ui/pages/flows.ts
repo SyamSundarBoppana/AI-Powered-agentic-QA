@@ -7,5 +7,6 @@ export async function signIn(page: Page, role: Role) {
   const login = new LoginPage(page);
   await login.goto();
   await login.login(creds[role].username, creds[role].password);
-  await page.waitForURL(/\/schools$/);
+  await page.waitForURL((u) => u.pathname === '/');
+  await page.goto('/schools'); // tests start from the Schools list
 }

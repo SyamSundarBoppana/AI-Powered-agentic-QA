@@ -3,8 +3,10 @@
   "version": "1.0.0",
   "description": "AI-powered agentic QA framework",
   "scripts": {
-    "app": "tsx target-app/server.ts",
-    "app:bugs": "cross-env BUG_500=1 BUG_SELECTOR=1 tsx target-app/server.ts",
+    "app": "cross-env tsx target-app/server.ts",
+    "app:bugs": "cross-env BUG_500=1 BUG_DUP_IDS=1 BUG_AUTH=1 BUG_UI_COUNT=1 BUG_SELECTOR=1 BUG_FLAKY_503=1 tsx target-app/server.ts",
+    "app:demo": "cross-env BUG_500=1 BUG_SELECTOR=1 tsx target-app/server.ts",
+    "fixtures": "tsx target-app/fixtures/generate-fixtures.ts",
     "qa": "tsx orchestrator.ts --project=school --auto",
     "qa:rerun": "tsx orchestrator.ts --project=school --from=executor",
     "test": "playwright test",

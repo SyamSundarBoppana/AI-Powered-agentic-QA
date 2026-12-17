@@ -70,12 +70,12 @@ Token usage per call is logged to `runs/<id>/llm-usage.json`.
 # terminal 1
 npm run app                 # demo school app on :4000
 # terminal 2
-npm run qa                  # full run (--auto): app-map, 15 scenarios, tests, results, analysis, tickets
+npm run qa                  # full run (--auto): app-map, 19 scenarios, tests, results, analysis, tickets
 npm test                    # the generated tests, no agent involved
 
 # now with seeded defects
 # terminal 1: Ctrl-C, then
-npm run app:bugs            # BUG_500=1 (POST /api/schools -> 500 + stack trace) BUG_SELECTOR=1 (Submit button renamed)
+npm run app:bugs            # every planted bug on; npm run app:demo = BUG_500 + BUG_SELECTOR only (see target-app/README.md)
 # terminal 2
 npm run qa:rerun            # --from=executor: reuse app map/scenarios/tests, re-execute, analyse, report
 ```

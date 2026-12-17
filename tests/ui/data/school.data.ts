@@ -4,7 +4,7 @@ const unique = () => `${Date.now()}${(seq++).toString().padStart(2, '0')}${Math.
 
 export const newSchool = () => {
   const u = unique();
-  return { name: `Riverside Academy ${u}`, city: 'Springfield', contactEmail: `office${u}@riverside.example` };
+  return { name: `Riverside Academy ${u}`, city: 'Springfield', board: 'CBSE', contactEmail: `office${u}@riverside.example`, phone: '9876543210' };
 };
-export const csv = { valid: 'valid-students.csv', missingColumn: 'missing-column.csv', duplicateId: 'duplicate-id.csv', notCsv: 'not-a-csv.txt' };
+export const csv = { valid: 'valid-students.csv', missingColumn: 'missing-columns.csv', duplicateId: 'duplicate-ids.csv', notCsv: 'not-a-csv.txt' };
 export const badPassword = 'definitely-not-the-password';

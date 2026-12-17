@@ -1,4 +1,11 @@
-student_id,name,grade,guardian_email
-S001,Ava Thompson,5,ava.guardian@example.com
-S002,Liam Carter,6,liam.guardian@example.com
-S003,Noah Williams,5,noah.guardian@example.com
+student_id,first_name,last_name,grade,dob
+S001,Ava,Thompson,6,209-02-11
+S002,Liam,Carter,7,208-03-12
+S003,Noah,Reddy,8,2010-04-13
+S004,Emma,Patel,9,209-05-14
+S005,Mia,Johnson,10,208-06-15
+S006,Ethan,Brown,5,2010-07-16
+S007,Zoe,Sharma,6,209-08-17
+S008,Arjun,Khan,7,208-09-18
+S009,Diya,Davis,8,2010-01-10
+S010,Kabir,Miller,9,209-02-11

@@ -15,7 +15,19 @@ const readEvidence = <T>(runId: string, rel?: string, dflt?: T): T | undefined =
 function loadLog(runId: string, serverLog?: string): string[] {
   const snap = path.join(runDir(runId), 'server.log');
   const f = fs.existsSync(snap) ? snap : serverLog && path.join(ROOT, serverLog);
-  return f && fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean) : [];
+  const raw = f && fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean) : [];
+  return raw.flatMap(normaliseLogLine);
+}
+
+/** server.log is JSON lines {ts, level, correlationId, method, path, status, message, stack}. Rules below work on a flat text form. */
+function normaliseLogLine(line: string): string[] {
+  let e: { ts?: string; correlationId?: string; method?: string; path?: string; status?: number; message?: string; stack?: string };
+  try { e = JSON.parse(line); } catch { return [line]; }
+  const base = `${e.ts} cid=${e.correlationId} ${e.method ?? '-'} ${e.path ?? '-'} ${e.status ?? '-'}`;
+  const out = [base];
+  if (e.stack) { out.push(`${base} ERROR ${e.message}`); for (const l of e.stack.split('\n')) out.push(`${base} STACK ${l.trim()}`); }
+  else if (e.status === undefined && e.message) out.push(`${base} INFO ${e.message}`);
+  return e.status === undefined ? out.slice(1) : out;
 }
 const lineTime = (l: string) => Date.parse(l.split(' ')[0]);
 
@@ -53,12 +65,17 @@ export async function run({ project, runId }: AgentCtx) {
       rule = 'environment_issue'; why = 'connection refused / DNS failure / 502-503 from the gateway'; confidence = 0.9; signature = 'env';
     } else if ((statuses.includes(409) && !/Expected: 409/.test(err) && /already exists|duplicate/i.test(err + lines.join(' '))) || (statuses.includes(401) && !/Expected: 401/.test(err) && r.layer === 'api')) {
       rule = 'test_data_issue'; why = 'duplicate data or expired/invalid login in test setup'; confidence = 0.8; signature = `data:${r.scenarioId}`;
+    } else if (/Expected: 40[13]\s+Received: 2\d\d/.test(err)) {
+      rule = 'backend_defect'; why = 'a request that must be refused (401/403) succeeded: access control is not enforced'; confidence = 0.85; signature = 'backend:access-control-not-enforced';
     } else if (statuses.some((s) => s >= 500) || stack.length || paired?.status === 'failed' || (r.layer === 'api' && !/Timeout|locator/i.test(err))) {
       rule = 'backend_defect';
       why = statuses.some((s) => s >= 500) ? `API returned 5xx (${callSig})` : stack.length ? 'stack trace in server.log' : paired?.status === 'failed' ? 'paired API test failed for the same scenario' : 'API response did not match the expected behaviour';
       confidence = stack.length ? 0.95 : 0.8; signature = `backend:${callSig ?? r.layer + ':' + r.scenarioId}`;
     } else if (r.layer === 'ui' && consoleErrors.length && (paired ? paired.status === 'passed' : statuses.every((s) => s < 400))) {
       rule = 'frontend_defect'; why = 'API calls succeeded but the UI failed with browser console errors'; confidence = 0.8; signature = `frontend:${consoleErrors[0].slice(0, 80)}`;
+    } else if (r.layer === 'ui' && /unexpected value|Received string:/.test(err) && /resolved to/.test(err) && statuses.every((s) => s < 400)) {
+      rule = 'frontend_defect'; why = 'the element was found but the page shows different text than the data returned by the API'; confidence = 0.8;
+      signature = `frontend:${/Locator: (getBy\w+\([^)]*\))/.exec(err)?.[1] ?? r.scenarioId}`;
     } else if (/locator|getBy|waiting for|strict mode violation|toBeVisible|toHaveCount|Timeout \d+ms exceeded/i.test(err)) {
       rule = 'script_issue'; why = 'locator not found / timed out waiting on a locator; server and API behaved normally'; confidence = 0.85;
       signature = `script:${/getBy\w+\([^)]*\)/.exec(err)?.[0] ?? r.scenarioId}`;
