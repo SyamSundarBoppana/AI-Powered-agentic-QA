@@ -7,12 +7,15 @@ import { askJSON } from './llm';
 export function parseRequirements(md: string): Feature[] {
   const features: Feature[] = [];
   let cur: Feature | undefined;
+  const prose = new Map<Feature, string[]>(); // text extracted from PDF/DOCX often has no bullet characters
   for (const line of md.split(/\r?\n/)) {
-    const h = /^##\s+(R\d+)\s+(.+)$/.exec(line);
+    const h = /^(?:##\s+)?(R\d+)\s+(.+)$/.exec(line);
     if (h) { cur = { id: h[1], title: h[2].trim(), expectedBehaviours: [] }; features.push(cur); continue; }
-    const b = /^\s*[-*]\s+(.+)$/.exec(line);
+    const b = /^\s*[-*•●]\s+(.+)$/.exec(line);
     if (b && cur) cur.expectedBehaviours.push(b[1].trim());
+    else if (cur && line.trim() && !line.startsWith('#')) prose.set(cur, [...(prose.get(cur) ?? []), line.trim()]);
   }
+  for (const x of features) if (!x.expectedBehaviours.length) x.expectedBehaviours = (prose.get(x) ?? []).join(' ').split(/(?<=[.!?"])\s+(?=[A-Z])/).filter(Boolean);
   return features;
 }
 

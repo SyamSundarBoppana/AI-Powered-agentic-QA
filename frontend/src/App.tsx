@@ -2,6 +2,7 @@ import { lazy } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MotionConfig } from 'framer-motion'
+import { RequireAuth } from '@/app/auth'
 import { DemoModeProvider } from '@/app/demo-mode'
 import { PresentModeProvider } from '@/app/present-mode'
 import { TooltipProvider } from '@/components/Overlay'
@@ -44,7 +45,13 @@ export default function App() {
               <TooltipProvider delayDuration={200}>
                 <ToastProvider>
                   <Routes>
-                    <Route element={<AppShell />}>
+                    <Route
+                      element={
+                        <RequireAuth>
+                          <AppShell />
+                        </RequireAuth>
+                      }
+                    >
                       <Route index element={<Navigate replace to="/projects" />} />
                       <Route path="projects" element={<ProjectsPage />} />
                       <Route path="projects/new" element={<NewProjectPage />} />

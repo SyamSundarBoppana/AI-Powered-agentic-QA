@@ -1,11 +1,14 @@
-import { ExternalLink, MessageSquareText, Paperclip, Ticket as TicketIcon } from 'lucide-react'
+import { useState } from 'react'
+import { Download, ExternalLink, MessageSquareText, Paperclip, Ticket as TicketIcon } from 'lucide-react'
 import type { Ticket } from '@/types'
 import { useDemoMode } from '@/app/demo-mode'
 import { useCheckpoints } from '@/data/queries'
+import { useAction } from '@/data/useAction'
+import { ticketMarkdownUrl } from '@/services/runs.service'
 import { CheckpointActions } from '@/features/mission/Approvals'
 import { formatDateTime } from '@/utils/format'
-import { Button } from '@/components/Button'
-import { Dialog, DisabledHint } from '@/components/Overlay'
+import { Button, buttonClass } from '@/components/Button'
+import { ConfirmDialog, Dialog, DisabledHint } from '@/components/Overlay'
 import { Label } from '@/components/Panel'
 import { EmptyState } from '@/components/States'
 import { maskSensitive } from '@/utils/mask'
@@ -22,10 +25,12 @@ const severityCls = {
  * Jira ticket preview. Shows the Jira key and link only when the backend reports one.
  * With auto-creation off (tickets checkpoint) the draft waits for approval (US-08 AC3);
  * a repeat failure shows the comment added to the open ticket instead of a duplicate (AC2).
- * The API spec has no "create ticket" endpoint, so filing by hand is disabled with a reason.
+ * Nothing is sent to Jira until a person confirms it here. The draft can also be downloaded as Markdown.
  */
 export function TicketPreview({ open, onOpenChange, ticket, scenarioId, runId }: { open: boolean; onOpenChange: (v: boolean) => void; ticket?: Ticket; scenarioId: string; runId?: string }) {
-  const { demo } = useDemoMode()
+  const { demo, source } = useDemoMode()
+  const { run, pending } = useAction()
+  const [confirm, setConfirm] = useState(false)
   const checkpoints = useCheckpoints(open ? runId : undefined)
   const gate = checkpoints.data?.find((c) => c.kind === 'tickets' && (!c.scenarioId || c.scenarioId === scenarioId))
   const d = ticket?.draft
@@ -79,6 +84,26 @@ export function TicketPreview({ open, onOpenChange, ticket, scenarioId, runId }:
           </>
         ) : gate?.status === 'waiting' && runId ? (
           <CheckpointActions runId={runId} checkpoint={gate} size="md" />
+        ) : !demo && ticket?.id && runId ? (
+          <>
+            <a href={ticketMarkdownUrl(ticket.id)} download className={buttonClass('secondary')} data-testid="download-ticket">
+              <Download /> Download Markdown
+            </a>
+            <Button variant="primary" onClick={() => setConfirm(true)} loading={pending} data-testid="create-in-jira">
+              <TicketIcon /> Create in Jira
+            </Button>
+            <ConfirmDialog
+              open={confirm}
+              onOpenChange={setConfirm}
+              title="File this ticket in Jira?"
+              description="Creates an issue in the configured Jira project, or adds a comment if the same issue is already open."
+              confirmLabel="Create in Jira"
+              onConfirm={() => {
+                setConfirm(false)
+                void run({ action: () => source.createTicket(runId, scenarioId), success: 'Sent to Jira', invalidate: ['tickets'] })
+              }}
+            />
+          </>
         ) : (
           <DisabledHint
             reason={
@@ -88,7 +113,7 @@ export function TicketPreview({ open, onOpenChange, ticket, scenarioId, runId }:
                   ? 'You rejected this draft.'
                   : demo
                     ? 'Demo mode never sends anything to Jira.'
-                    : 'The backend API has no endpoint for filing a ticket yet.'
+                    : 'There is no draft to file for this case.'
             }
           >
             <Button variant="primary" disabled>
@@ -108,7 +133,7 @@ export function TicketPreview({ open, onOpenChange, ticket, scenarioId, runId }:
             <div className="rounded-[12px] border border-v-env/40 bg-v-env/5 p-4" data-testid="ticket-comment">
               <p className="mb-1.5 flex items-center gap-2 font-medium">
                 <MessageSquareText className="size-4.5 text-v-env" aria-hidden /> Comment added to {ticket.jiraKey ?? 'the open ticket'} · no duplicate created
-                <span className="ml-auto text-[0.8rem] font-normal text-dim">{formatDateTime(ticket.comment.ts)}</span>
+                {ticket.comment.ts && <span className="ml-auto text-[0.8rem] font-normal text-dim">{formatDateTime(ticket.comment.ts)}</span>}
               </p>
               <p className="text-[0.95rem] whitespace-pre-wrap text-muted">{maskSensitive(ticket.comment.body)}</p>
             </div>

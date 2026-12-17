@@ -55,7 +55,9 @@ cp .env.example .env        # already created for you; edit as needed
 | `TARGET_URL`, `TARGET_USER`, `TARGET_PASSWORD`, `TEACHER_USER`, `TEACHER_PASSWORD` | Target app + test users (names of the env vars come from `config.json`). |
 | `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN`, `JIRA_PROJECT_KEY` | Enable Jira. Missing any → local drafts. |
 | `AUTO_CREATE_JIRA=false` | Drafts only, even if Jira is configured. |
-| `DASHBOARD_PORT` | API port (default 5000). |
+| `DASHBOARD_PORT` | API port (default 5000; use 5050 on macOS, where AirPlay holds 5000). |
+| `PORTAL_ADMIN_EMAIL`, `PORTAL_ADMIN_PASSWORD` | Sign-in for the dashboard. |
+| `JWT_SECRET`, `ENCRYPTION_KEY` | Sign the session cookie; encrypt saved project logins. Changing `ENCRYPTION_KEY` makes saved logins unreadable. |
 | `DATABASE_URL`, `DB_PORT` | Postgres connection string / docker host port. |
 
 **Offline mode.** `agents/llm.ts` is the only file that talks to a model. Without an API key each agent's
@@ -64,7 +66,17 @@ analyst text). That keeps the pipeline runnable and CI-able, but scenarios and t
 the demo app's shapes; with a key the LLM plans and writes the tests from the app map.
 Token usage per call is logged to `runs/<id>/llm-usage.json`.
 
-## Run the demo
+## Run everything (dashboard)
+
+```bash
+npm run check:llm           # is the API key set and working?
+npm run dev                 # Postgres, school app :4000, API :DASHBOARD_PORT, dashboard http://localhost:5173
+```
+Sign in with `PORTAL_ADMIN_EMAIL` / `PORTAL_ADMIN_PASSWORD`, then **Add a project** (URL, test logins, requirements file) and start a run.
+`http://localhost:5173/?demo=1` shows sample data without a backend. `npm run typecheck` covers both packages;
+`npm --prefix frontend run test:e2e` tests the dashboard itself.
+
+## Run the demo from the command line
 
 ```bash
 # terminal 1
@@ -84,11 +96,11 @@ the Submit-button failures → `script_issue`, no ticket.
 `npm run qa -- --heal` also runs the healer. Other flags: `--project=<name>`, `--from=<agent>`, `--auto`, `--run-id=<id>`.
 
 Outputs: `runs/<runId>/{app-map,requirements,scenarios,results,analysis,tickets}.json`, `llm-usage.json`, `server.log` (masked snapshot),
-`evidence/` (trace/video/screenshot/HAR for failing tests only; git-ignored). `runs/latest` points at the newest run.
+`evidence/` (screenshot, network and console log for every test; trace and video for failures only; git-ignored). `runs/latest` points at the newest run.
 `runs/sample/` holds a hand-written example of every file for the frontend.
 
 > Masking covers text evidence (HAR, network/console JSON, log). Traces, videos and screenshots are binary and are not
-> redacted — they are git-ignored; treat them as sensitive.
+> redacted — they are git-ignored; treat them as sensitive. Traces hold the test logins and are attached to Jira tickets you send.
 
 ## Database (PostgreSQL + Drizzle)
 
@@ -117,13 +129,14 @@ Columns beyond the brief (kept so the API can return the exact same JSON as befo
 Events: `emitEvent()` inserts into `agent_events`, emits on an in-process bus and `NOTIFY`s Postgres; the API `LISTEN`s, so events written by the separate
 orchestrator process stream live over `GET /api/runs/:id/events` (SSE; history first, then live).
 
-Human checkpoint: without `--auto` the run stops after the planner with status `awaiting_approval` (checkpoint `scenarios` = pending). Approve scenarios, then
-`POST /api/runs {"from":"generator"}`. (The `scripts`/`tickets`/`fixes` checkpoint names exist in the schema but nothing gates on them yet.)
+Human checkpoint: without `--auto` the run stops after the planner with status `awaiting_approval` (checkpoint `scenarios` = pending). Approve scenarios in the dashboard
+and the same run continues from the generator (CLI projects: `POST /api/runs {"from":"generator"}`). (The `scripts`/`tickets`/`fixes` checkpoint names exist in the schema but nothing gates on them yet.)
 
 ## API (`npm run api`, alias `npm run dashboard`)
 `GET /api/runs` · `GET /api/runs/:id/{app-map,requirements,scenarios,results,analysis,tickets}` (`:id` may be `latest`) ·
 `GET /api/runs/:id/events` (SSE) · `GET /api/runs/:id/compare/:prevId` → `{newFailures, fixed, stillFailing, flaky}` ·
 `POST /api/runs` `{project?, from?, auto?, heal?}` → 202 `{runId}` · `POST /api/scenarios/:id/approve` `{runId?, approved?, comment?}` ·
+`/api/auth/*`, `/api/projects`, checkpoints, tickets and `/api/health`: see `frontend/docs/frontend-backend-contract.md`. Everything but health and login needs the session cookie ·
 evidence at `/runs/:id/evidence/<path>` (paths in `results` are relative to the run folder). `npm run db:seed` creates a sample run (see `GET /api/runs`).
 
 ⚠ macOS: AirPlay Receiver occupies port 5000 (you'll get a 403 from `localhost:5000`). Use `DASHBOARD_PORT=5050 npm run api`

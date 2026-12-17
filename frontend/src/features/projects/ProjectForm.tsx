@@ -29,7 +29,7 @@ import { formatBytes } from '@/utils/format'
 import { maskSensitive } from '@/utils/mask'
 import { cn } from '@/lib/cn'
 
-const REQ_ACCEPT = ['.pdf', '.doc', '.docx', '.md', '.markdown']
+const REQ_ACCEPT = ['.pdf', '.docx', '.md', '.markdown', '.txt']
 const OPENAPI_ACCEPT = ['.json', '.yaml', '.yml']
 const MAX_BYTES = 20 * 1024 * 1024
 
@@ -258,9 +258,10 @@ export function ProjectForm({ existing }: { existing?: Project }) {
     setF((s) => ({ ...s, [k]: v }))
     if (k === 'appUrl' || k === 'users') setCheck(undefined)
   }
-  const live = source.mode === 'live'
+  // Creating works with a backend; changing a saved project has no endpoint yet.
+  const live = source.mode === 'live' && (!isApiConfigured || !!existing)
   const liveReason = isApiConfigured
-    ? 'The backend API has no endpoint for projects yet (proposed: POST /api/projects).'
+    ? 'The backend API has no endpoint for changing a saved project yet.'
     : 'Backend not connected: VITE_API_URL is empty.'
 
   const go = (to: number) => {

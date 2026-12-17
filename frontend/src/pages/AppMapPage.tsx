@@ -73,7 +73,7 @@ export default function AppMapPage() {
                 <AppMapGraph map={m} journey={journey} freshId={freshId} selectedId={screenId} onSelect={(id) => setScreenId(id === screenId ? undefined : id)} />
               </Panel>
 
-              <div className="grid gap-5 max-[1499px]:grid-cols-2">
+              <div className="grid grid-cols-[minmax(0,1fr)] gap-5 max-[1499px]:grid-cols-[repeat(2,minmax(0,1fr))]">
                 {screenId && <ScreenDetails map={m} screenId={screenId} onClose={() => setScreenId(undefined)} />}
                 {!screenId && (
                   <Panel>
@@ -128,7 +128,7 @@ export default function AppMapPage() {
                               data-testid={`journey-${j.id}`}
                             >
                               <span className="flex items-center gap-2 font-semibold">
-                                <Route className={cn('size-4', active ? 'text-signal' : 'text-dim')} aria-hidden /> {j.name}
+                                <Route className={cn('size-4 shrink-0', active ? 'text-signal' : 'text-dim')} aria-hidden /> {j.name}
                               </span>
                               <span className="mt-2 flex flex-wrap items-center gap-1 text-[0.85rem] text-muted">
                                 {j.screenIds.map((id, i) => (

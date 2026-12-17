@@ -35,7 +35,7 @@ export function derivePipeline(events: RunEvent[], skipped: AgentName[] = []): A
   for (const e of events) {
     const s = map.get(e.agent)!
     const t = Date.parse(e.ts)
-    s.message = e.message
+    if (e.message) s.message = e.message // "done" events carry no text: keep the last thing the agent said
     if (e.status === 'started') {
       s.state = 'running'
       s.startedAt = t

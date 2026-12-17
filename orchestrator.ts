@@ -31,12 +31,13 @@ async function main() {
   const cfg = loadConfig(project);
 
   if (useDb) await ensureDb(); // waits for Postgres, migrates; clear error if Docker/Postgres is down
-  const proj = useDb ? await repo.upsertProject(project, cfg as any, baseUrl(cfg), `projects/${project}/${cfg.requirementsFile}`) : undefined;
+  const onboarded = useDb ? await repo.getProject(project) : undefined; // --project=<id> of a project created in the portal
+  const proj = onboarded ?? (useDb ? await repo.upsertProject(project, cfg as any, baseUrl(cfg), `projects/${project}/${cfg.requirementsFile}`) : undefined);
 
   // --from: carry forward earlier agents' outputs from the previous run (DB is the source of truth when available)
   let start = 0, baseId: string | undefined;
   if (from) {
-    baseId = useDb ? await repo.latestRunId(runId) : latestRunIdFiles(runId);
+    baseId = args.base ? String(args.base) : useDb ? await repo.latestRunId(runId, proj!.id) : latestRunIdFiles(runId);
     if (!baseId) throw new Error('--from needs a previous run but none exists. Run the full pipeline first (npm run qa).');
     start = ORDER.indexOf(from as (typeof ORDER)[number]);
     const baseDir = useDb ? await repo.runFolder(baseId) : runDir(baseId);
@@ -45,7 +46,7 @@ async function main() {
     for (const agent of ORDER.slice(0, start)) for (const f of OUTPUTS[agent]) {
       if (agent === 'setup') continue; // setup is cheap and must reflect the live target, so it always re-runs
       const src = [exportDir && path.join(exportDir, f), path.join(baseDir, f)].find((p) => p && fs.existsSync(p));
-      if (src) fs.copyFileSync(src, path.join(runDir(runId), f));
+      if (src) { if (src !== path.join(runDir(runId), f)) fs.copyFileSync(src, path.join(runDir(runId), f)); }
       else if (OUTPUTS[agent].length && f.endsWith('.json') && f !== 'playwright-report.json') throw new Error(`Cannot start from ${from}: run ${baseId} has no ${f}`);
     }
     if (exportDir) fs.rmSync(exportDir, { recursive: true, force: true });
@@ -53,8 +54,10 @@ async function main() {
   }
   const todo = ORDER.filter((a, i) => a === 'setup' || i >= start);
 
-  if (useDb) {
-    await repo.createRun({ id: runId, projectId: proj!.id, fromAgent: from, prevRunId: baseId });
+  const resuming = baseId === runId; // same run continues after an approval: its rows already exist
+  if (useDb && resuming) await repo.setRunStatus(runId, 'running');
+  if (useDb && !resuming) {
+    await repo.createRun({ id: runId, projectId: proj!.id, fromAgent: from, prevRunId: baseId, summary: { auto } });
     if (from) { // mirror the carried-over outputs into this run's rows
       const carriedAuto = exists(runId, 'scenarios.json') ? readJson(runId, 'scenarios.json').scenarios.every((s: any) => s.approved) : false;
       for (const agent of ORDER.slice(0, start)) await repo.persistAgent(agent, runId, runDir(runId), { auto: carriedAuto });
@@ -71,6 +74,7 @@ async function main() {
   let queue: Promise<unknown> = Promise.resolve();
   let current = 'orchestrator';
   const ev = (agent: string, status: 'started' | 'info' | 'done' | 'failed', msg = '') => { if (useDb) queue = queue.then(() => emitEvent(runId, agent, status, msg)).catch(() => {}); return queue; };
+  if (resuming && from === 'generator') ev('planner', 'done', 'Scenarios approved'); // a run cut off later is resumed the same way, without this message
   const origLog = console.log;
   console.log = (...a: unknown[]) => { origLog(...a); const line = a.join(' ').replace(/\u001b\[[0-9;]*m/g, ''); if (/^\[[a-z]+\]/.test(line)) ev(current, 'info', line.replace(/^\[[a-z]+\]\s*/, '')); };
 

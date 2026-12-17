@@ -44,6 +44,7 @@ export const ScenarioSchema = z.object({
   steps: z.array(z.string()), expected: z.string(), requirementId: z.string(),
   kind: z.string().optional(), // stable template key used by the offline generator
   approved: z.boolean().default(false),
+  comment: z.string().optional(), // reviewer's comment, e.g. why it was rejected
 });
 export const ScenariosSchema = z.object({ scenarios: z.array(ScenarioSchema) });
 export type Scenario = z.infer<typeof ScenarioSchema>;
@@ -111,14 +112,21 @@ export function credsFor(cfg: ProjectConfig, role: string) {
 
 // ---------------- masking ----------------
 /** Names of students in fixture CSVs are treated as PII and masked in stored evidence/logs. */
-function sensitiveNames(): string[] {
+let namesCache: string[] | undefined;
+const sensitiveNames = () => (namesCache ??= readSensitiveNames());
+function readSensitiveNames(): string[] {
   const dir = path.join(ROOT, 'target-app', 'fixtures');
   if (!fs.existsSync(dir)) return [];
   const names = new Set<string>();
   for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.csv'))) {
     const lines = fs.readFileSync(path.join(dir, f), 'utf8').split(/\r?\n/).filter(Boolean);
-    const idx = lines[0]?.split(',').map((h) => h.trim().toLowerCase()).indexOf('name') ?? -1;
-    if (idx >= 0) for (const l of lines.slice(1)) { const n = l.split(',')[idx]?.trim(); if (n) names.add(n); }
+    const head = lines[0]?.split(',').map((h) => h.trim().toLowerCase()) ?? [];
+    const [f1, l1, full] = ['first_name', 'last_name', 'name'].map((h) => head.indexOf(h));
+    for (const l of lines.slice(1)) {
+      const c = l.split(',').map((x) => x.trim());
+      if (full >= 0 && c[full]) names.add(c[full]);
+      if (f1 >= 0 && l1 >= 0 && c[f1] && c[l1]) names.add(`${c[f1]} ${c[l1]}`).add(`${c[f1]},${c[l1]}`); // page text and raw CSV; single names are too common to blank out
+    }
   }
   return [...names];
 }
@@ -127,7 +135,7 @@ export function mask(text: string): string {
     .replace(/("(?:password|token|authorization|cookie|set-cookie|guardian_email)"\s*:\s*)"[^"]*"/gi, '$1"***"')
     .replace(/(password|token|passwd|secret)=([^&\s"]+)/gi, '$1=***')
     .replace(/Bearer [A-Za-z0-9._-]+/g, 'Bearer ***')
-    .replace(/(session=)[A-Za-z0-9]+/g, '$1***');
+    .replace(/((?:session|sid)=)[A-Za-z0-9]+/g, '$1***');
   for (const n of sensitiveNames()) out = out.split(n).join('***');
   return out;
 }

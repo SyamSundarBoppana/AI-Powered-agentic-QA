@@ -8,19 +8,17 @@ import { Panel } from '@/components/Panel'
 import { QueryState, SkeletonPanel } from '@/components/States'
 import { ProjectForm } from '@/features/projects/ProjectForm'
 
-/** Explains, in live mode, why saving is disabled (no project endpoints in the API spec yet). */
+/** Explains why saving is disabled when no backend is connected. */
 function LiveNotice() {
   const { source, setDemo } = useDemoMode()
-  if (source.mode !== 'live') return null
+  if (source.mode !== 'live' || isApiConfigured) return null
   return (
-    <Panel className="mb-5 flex items-start gap-3 px-5 py-4" role="status" data-testid="error-state" data-kind={isApiConfigured ? 'contract_pending' : 'not_configured'}>
+    <Panel className="mb-5 flex items-start gap-3 px-5 py-4" role="status" data-testid="error-state" data-kind="not_configured">
       <ServerOff className="mt-0.5 size-5 shrink-0 text-dim" aria-hidden />
       <div className="min-w-0 flex-1 text-[0.92rem]">
-        <p className="font-semibold">{isApiConfigured ? 'Projects are not in the API yet' : 'Backend not connected'}</p>
+        <p className="font-semibold">Backend not connected</p>
         <p className="text-muted">
-          {isApiConfigured
-            ? 'You can fill in the setup, but Check connection and Create stay disabled until the backend adds the project endpoints.'
-            : 'VITE_API_URL is empty, so nothing can be checked or saved.'}
+          VITE_API_URL is empty, so nothing can be checked or saved.
         </p>
       </div>
       <button type="button" className="text-[0.88rem] font-medium underline underline-offset-2" onClick={() => setDemo(true)}>

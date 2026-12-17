@@ -23,6 +23,13 @@ export async function upsertProject(name: string, cfg: Record<string, any>, url:
   return row;
 }
 
+export const listProjects = () => db.select().from(t.projects).orderBy(desc(t.projects.createdAt));
+export async function getProject(id: string) {
+  return /^[0-9a-f-]{36}$/i.test(id) ? (await db.select().from(t.projects).where(eq(t.projects.id, id)))[0] : undefined;
+}
+export const getProjectByName = async (name: string) => (await db.select().from(t.projects).where(eq(t.projects.name, name)))[0];
+export const insertProject = async (v: typeof t.projects.$inferInsert) => (await db.insert(t.projects).values(v).returning())[0];
+
 export async function createRun(o: { id?: string; projectId: string; fromAgent?: string; prevRunId?: string | null; summary?: object }) {
   const [row] = await db.insert(t.runs).values({ id: o.id, projectId: o.projectId, fromAgent: o.fromAgent ?? null, prevRunId: o.prevRunId ?? null, status: 'running', summary: o.summary ?? {} })
     .onConflictDoUpdate({ target: t.runs.id, set: { fromAgent: o.fromAgent ?? null, prevRunId: o.prevRunId ?? null } }).returning(); // the API may have pre-created the row
@@ -43,8 +50,9 @@ export async function runExists(runId: string) {
   if (!/^[0-9a-f-]{36}$/i.test(runId)) return false;
   return (await db.select({ id: t.runs.id }).from(t.runs).where(eq(t.runs.id, runId))).length > 0;
 }
-export async function latestRunId(excludeId?: string): Promise<string | undefined> {
-  const rows = await db.select({ id: t.runs.id, s: t.runs.summary }).from(t.runs).orderBy(desc(t.runs.startedAt)).limit(10);
+export async function getRun(id: string) { return (await db.select().from(t.runs).where(eq(t.runs.id, id)))[0]; }
+export async function latestRunId(excludeId?: string, projectId?: string): Promise<string | undefined> {
+  const rows = await db.select({ id: t.runs.id, s: t.runs.summary }).from(t.runs).where(projectId ? eq(t.runs.projectId, projectId) : undefined).orderBy(desc(t.runs.startedAt)).limit(10);
   return rows.find((r) => r.id !== excludeId && !(r.s as any)?.sample)?.id;
 }
 
@@ -158,6 +166,19 @@ export async function approveScenario(runId: string, code: string, approved = tr
   return row;
 }
 
+export async function getCheckpoints(runId: string) {
+  return db.select().from(t.checkpoints).where(eq(t.checkpoints.runId, runId)).orderBy(asc(t.checkpoints.createdAt));
+}
+export async function decideCheckpoint(id: string, approved: boolean, comment?: string) {
+  await db.update(t.checkpoints).set({ status: approved ? 'approved' : 'rejected', comment: comment ?? null, decidedAt: new Date() }).where(eq(t.checkpoints.id, id));
+}
+export async function getTicketRow(id: string) {
+  return /^[0-9a-f-]{36}$/i.test(id) ? (await db.select().from(t.tickets).where(eq(t.tickets.id, id)))[0] : undefined;
+}
+export async function saveSentTicket(id: string, ticket: Ticket) {
+  await db.update(t.tickets).set({ jiraKey: ticket.key ?? null, url: ticket.url ?? null, status: TICKET_STATUS[ticket.action], draft: ticket }).where(eq(t.tickets.id, id));
+}
+
 // ------------------------------------------------------------------ read side (same JSON shapes as the file-based API)
 export async function getRequirements(runId: string) {
   const rows = await db.select().from(t.requirements).where(eq(t.requirements.runId, runId)).orderBy(asc(t.requirements.code));
@@ -183,7 +204,7 @@ export async function getAppMap(runId: string): Promise<AppMap> {
 export async function getScenarios(runId: string): Promise<ScenariosFile> {
   const rows = (await db.select().from(t.scenarios).where(eq(t.scenarios.runId, runId))).sort((a, b) => codeNum(a.code) - codeNum(b.code));
   const reqs = await db.select().from(t.requirements).where(eq(t.requirements.runId, runId)).orderBy(asc(t.requirements.code));
-  const scenarios: Scenario[] = rows.map((s) => ({ id: s.code, title: s.title, type: s.type, layer: (s.meta as any).layer ?? 'ui', steps: s.steps as string[], expected: s.expected, requirementId: (s.meta as any).requirementCode ?? '', kind: (s.meta as any).kind, approved: s.approved }));
+  const scenarios: Scenario[] = rows.map((s) => ({ id: s.code, title: s.title, type: s.type, layer: (s.meta as any).layer ?? 'ui', steps: s.steps as string[], expected: s.expected, requirementId: (s.meta as any).requirementCode ?? '', kind: (s.meta as any).kind, approved: s.approved, ...(s.comment ? { comment: s.comment } : {}) }));
   return { scenarios, coverage: reqs.map((r) => { const ids = scenarios.filter((s) => s.requirementId === r.code).map((s) => s.id); return { requirementId: r.code ?? r.id, title: r.title, scenarioIds: ids, covered: ids.length > 0 }; }) };
 }
 
@@ -204,24 +225,29 @@ export async function getAnalysis(runId: string): Promise<AnalysisItem[]> {
   });
 }
 
-export async function getTickets(runId: string): Promise<Ticket[]> {
+/** `id` and `status` (draft|sent|commented) are added to the stored ticket so clients can send it. */
+export async function getTickets(runId: string): Promise<(Ticket & { id: string; status: string })[]> {
   const rows = await db.select().from(t.tickets).where(eq(t.tickets.runId, runId)).orderBy(asc(t.tickets.createdAt));
-  return rows.map((r) => r.draft as Ticket);
+  return rows.map((r) => ({ ...(r.draft as Ticket), id: r.id, status: r.status }));
 }
 
 export async function listRuns() {
   const runs = await db.select().from(t.runs).orderBy(desc(t.runs.startedAt));
+  const names = new Map((await listProjects()).map((p) => [p.id, p.name]));
   const out = [];
   for (const run of runs) {
     const res = await db.select({ s: t.results.status, id: t.results.id }).from(t.results).where(eq(t.results.runId, run.id));
     const an = await db.select({ c: t.analyses.category }).from(t.analyses).innerJoin(t.results, eq(t.analyses.resultId, t.results.id)).where(eq(t.results.runId, run.id));
     const [{ n: nt }] = await db.select({ n: dsql<number>`count(*)::int` }).from(t.tickets).where(eq(t.tickets.runId, run.id));
     const [{ n: ns }] = await db.select({ n: dsql<number>`count(*)::int` }).from(t.screens).where(eq(t.screens.runId, run.id));
+    const [{ n: nsc }] = await db.select({ n: dsql<number>`count(*)::int` }).from(t.scenarios).where(eq(t.scenarios.runId, run.id));
+    const [{ n: tok }] = await db.select({ n: dsql<number>`coalesce(sum(input_tokens + output_tokens), 0)::int` }).from(t.llmUsage).where(eq(t.llmUsage.runId, run.id));
     const byCategory: Record<string, number> = {};
     for (const a of an) byCategory[a.c] = (byCategory[a.c] || 0) + 1;
     const n = (s: string) => res.filter((r) => r.s === s).length;
     out.push({ id: run.id, total: res.length, passed: n('passed'), failed: n('failed'), flaky: n('flaky'), byCategory, tickets: nt, hasMap: ns > 0,
-      status: run.status, projectId: run.projectId, fromAgent: run.fromAgent, prevRunId: run.prevRunId, startedAt: run.startedAt, finishedAt: run.finishedAt });
+      status: run.status, projectId: run.projectId, fromAgent: run.fromAgent, prevRunId: run.prevRunId, startedAt: run.startedAt, finishedAt: run.finishedAt,
+      projectName: names.get(run.projectId), auto: (run.summary as any)?.auto as boolean | undefined, screens: ns, scenarios: nsc, tokens: tok });
   }
   return out;
 }
@@ -254,7 +280,7 @@ export async function exportRun(runId: string, dir?: string) {
   w('scenarios.json', await getScenarios(runId));
   w('results.json', await getResults(runId));
   w('analysis.json', await getAnalysis(runId));
-  w('tickets.json', await getTickets(runId));
+  w('tickets.json', (await getTickets(runId)).map(({ id, status, ...x }) => x));
   const u = await db.select().from(t.llmUsage).where(eq(t.llmUsage.runId, runId)).orderBy(asc(t.llmUsage.ts));
   w('llm-usage.json', u.map((x) => ({ at: x.ts.toISOString(), task: x.agent, model: x.model, inputTokens: x.inputTokens, outputTokens: x.outputTokens, offline: x.model === 'offline-heuristic' })));
   return out;

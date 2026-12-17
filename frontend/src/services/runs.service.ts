@@ -12,6 +12,7 @@ import type {
   TestFile,
   TestResult,
   Ticket,
+  TicketDraft,
   VerdictCategory,
 } from '@/types'
 import { AGENTS } from '@/types'
@@ -30,27 +31,31 @@ const arr = <T = unknown>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : [
 
 /* ------------------------------------------------------------------ Runs */
 
+const RUN_STATUS: Record<string, Run['status']> = { running: 'running', awaiting_approval: 'running', done: 'completed', failed: 'failed' }
+
+/** Backend run row -> view model. Counts are top-level fields; `prevRunId` is the run a regression re-uses. */
 function mapRun(r: Raw): Run {
-  const s = (r.summary ?? {}) as Raw
-  const opt = (k: string) => (typeof s[k] === 'number' ? (s[k] as number) : undefined)
+  const opt = (v: unknown) => (typeof v === 'number' ? v : undefined)
+  const cat = (r.byCategory ?? {}) as Raw
+  const start = Date.parse(str(r.startedAt)), end = Date.parse(str(r.finishedAt))
   return {
     id: str(r.id),
     startedAt: str(r.startedAt),
-    status: (['queued', 'running', 'completed', 'failed', 'cancelled'].includes(str(r.status)) ? r.status : 'queued') as Run['status'],
-    project: typeof r.projectName === 'string' ? r.projectName : typeof r.project === 'string' ? r.project : undefined,
+    status: RUN_STATUS[str(r.status)] ?? 'queued',
+    project: typeof r.projectName === 'string' ? r.projectName : undefined,
     projectId: typeof r.projectId === 'string' ? r.projectId : undefined,
-    from: typeof r.from === 'string' ? r.from : undefined,
+    from: ['executor', 'analyst', 'reporter'].includes(str(r.fromAgent)) && r.prevRunId ? str(r.prevRunId) : undefined,
     auto: typeof r.auto === 'boolean' ? r.auto : undefined,
     summary: {
-      screens: opt('screens'),
-      scenarios: opt('scenarios'),
-      passed: opt('passed'),
-      failed: opt('failed'),
-      flaky: opt('flaky'),
-      defects: opt('defects'),
-      tickets: opt('tickets'),
-      tokens: opt('tokens'),
-      durationMs: opt('durationMs'),
+      screens: opt(r.screens),
+      scenarios: opt(r.scenarios),
+      passed: opt(r.passed),
+      failed: opt(r.failed),
+      flaky: opt(r.flaky),
+      defects: num(cat.backend_defect) + num(cat.frontend_defect),
+      tickets: opt(r.tickets),
+      tokens: opt(r.tokens),
+      durationMs: Number.isFinite(end - start) ? end - start : undefined,
     },
   }
 }
@@ -62,73 +67,76 @@ export async function listRuns(): Promise<Run[]> {
     .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
 }
 
-/**
- * POST /api/runs {project, auto, from?} (spec).
- * ASSUMPTION (confirm with backend): `project` is the saved project's id. `from` is the
- * run whose saved suite a regression run re-uses and is compared against.
- */
+/** POST /api/runs. The backend's `from` is an agent name; a regression starts at the executor and re-uses `prevRunId`. */
 export async function startRun(input: StartRunInput): Promise<Run> {
-  const body: Raw = { project: input.projectId, auto: input.auto }
-  if (input.from) body.from = input.from
+  const body: Raw = { project: input.projectId, auto: input.auto, ...(input.from ? { from: 'executor', prevRunId: input.from } : {}) }
   const { data } = await api.post<Raw>('/api/runs', body)
-  return mapRun(data)
+  return { id: str(data.runId), startedAt: new Date().toISOString(), status: 'running', summary: {}, projectId: input.projectId, from: input.from, auto: input.auto }
 }
 
 /* ------------------------------------------------------------------ App map */
 
+/** Screens are identified by their URL pattern; journeys list screen titles, so they are resolved back to ids here. */
 export async function getAppMap(runId: string): Promise<AppMap> {
-  const { data } = await api.get<Raw>(`/api/runs/${encodeURIComponent(runId)}/app-map`)
+  const base = `/api/runs/${encodeURIComponent(runId)}`
+  const [{ data }, req] = await Promise.all([api.get<Raw>(`${base}/app-map`), api.get<Raw>(`${base}/requirements`)])
+  const screens = arr<Raw>(data.screens)
+  const transitions = arr<Raw>(data.transitions)
+  const idByTitle = new Map(screens.map((s) => [str(s.title), str(s.url)]))
+  const reqTitle = new Map(arr<Raw>(req.data.features).map((r) => [str(r.id), str(r.title)]))
   return {
-    screens: arr<Raw>(data.screens).map((s) => ({
-      id: str(s.id),
-      title: str(s.title, str(s.path)),
-      path: str(s.path, str(s.url)),
-      forms: num(s.forms),
-      fields: num(s.fields),
-      linksTo: arr<string>(s.linksTo ?? s.links).map(String),
-      fieldNames: Array.isArray(s.fieldNames) ? arr<string>(s.fieldNames).map(String) : undefined,
-      skipped: Array.isArray(s.skipped) ? arr<string>(s.skipped).map(String) : undefined,
-    })),
+    screens: screens.map((s) => {
+      const fields = arr<Raw>(s.fields)
+      return {
+        id: str(s.url),
+        title: str(s.title),
+        path: str(s.url),
+        forms: fields.length ? 1 : 0,
+        fields: fields.length,
+        linksTo: [...new Set(transitions.filter((t) => t.from === s.url).map((t) => str(t.to)))],
+        fieldNames: fields.map((x) => str(x.label, str(x.name))),
+      }
+    }),
     apiCalls: arr<Raw>(data.apiCalls).map((c, i) => ({
-      id: str(c.id, `call-${i}`),
+      id: `call-${i}`,
       method: str(c.method, 'GET').toUpperCase(),
-      path: str(c.path, str(c.url)),
-      screenId: c.screenId == null ? undefined : str(c.screenId),
+      path: str(c.path),
+      screenId: c.screen == null ? undefined : c.screen === 'login' ? '/login' : str(c.screen),
       status: typeof c.status === 'number' ? c.status : undefined,
     })),
     journeys: arr<Raw>(data.journeys).map((j, i) => ({
-      id: str(j.id, `journey-${i}`),
+      id: `journey-${i}`,
       name: str(j.name, `Journey ${i + 1}`),
-      screenIds: arr<string>(j.screenIds ?? j.screens ?? j.steps).map(String),
+      screenIds: arr<string>(j.steps).flatMap((t) => idByTitle.get(t) ?? []),
     })),
-    notFound: arr<Raw | string>(data.notFound).map((n) =>
-      typeof n === 'string'
-        ? { requirementId: n, title: n }
-        : { requirementId: str(n.requirementId ?? n.id), title: str(n.title, str(n.requirementId)), reason: n.reason ? str(n.reason) : undefined },
-    ),
+    notFound: arr<Raw>(data.featureCoverage)
+      .filter((c) => c.status === 'not found')
+      .map((c) => ({ requirementId: str(c.featureId), title: reqTitle.get(str(c.featureId)) ?? str(c.featureId), reason: str(c.evidence) || undefined })),
   }
 }
 
 /* ------------------------------------------------------------------ Scenarios */
 
 export async function getScenarios(runId: string): Promise<Scenario[]> {
-  const { data } = await api.get<unknown>(`/api/runs/${encodeURIComponent(runId)}/scenarios`)
-  return arr<Raw>(data).map((s) => ({
+  const { data } = await api.get<Raw>(`/api/runs/${encodeURIComponent(runId)}/scenarios`)
+  const titles = new Map(arr<Raw>(data.coverage).map((c) => [str(c.requirementId), str(c.title)]))
+  return arr<Raw>(data.scenarios).map((s) => ({
     id: str(s.id),
     title: str(s.title),
     type: (['positive', 'negative', 'edge'].includes(str(s.type)) ? s.type : 'positive') as Scenario['type'],
     steps: arr<string>(s.steps).map(String),
     expected: str(s.expected),
     requirementId: str(s.requirementId),
-    approved: typeof s.approved === 'boolean' ? s.approved : null,
-    requirementTitle: typeof s.requirementTitle === 'string' ? s.requirementTitle : undefined,
-    journeyId: typeof s.journeyId === 'string' ? s.journeyId : undefined,
+    // The backend stores "not approved" as false; a comment means a person rejected it.
+    approved: s.approved === true ? true : s.comment ? false : null,
+    requirementTitle: titles.get(str(s.requirementId)),
     comment: typeof s.comment === 'string' ? s.comment : undefined,
   }))
 }
 
-export async function approveScenario(id: string, approved: boolean, comment?: string): Promise<void> {
-  await api.post(`/api/scenarios/${encodeURIComponent(id)}/approve`, comment ? { approved, comment } : { approved })
+/** Scenario ids (S1, S2…) repeat in every run, so the run id is always sent. */
+export async function approveScenario(id: string, approved: boolean, comment?: string, runId?: string): Promise<void> {
+  await api.post(`/api/scenarios/${encodeURIComponent(id)}/approve`, { approved, runId, comment: approved ? '' : comment || 'Rejected' })
 }
 
 /** Not in the API spec: editing a scenario's text. */
@@ -138,44 +146,37 @@ export function updateScenario(_scenario: Scenario): Promise<void> {
 
 /* ------------------------------------------------------------------ Results & analysis */
 
+/** Evidence fields are paths relative to the run folder. Network and console are JSON files, loaded only for failures. */
 export async function getResults(runId: string): Promise<TestResult[]> {
+  const root = `/runs/${encodeURIComponent(runId)}/`
   const { data } = await api.get<unknown>(`/api/runs/${encodeURIComponent(runId)}/results`)
-  return arr<Raw>(data).map((r) => {
-    const e = (r.evidence ?? {}) as Raw
-    return {
-      scenarioId: str(r.scenarioId),
-      layer: str(r.layer) === 'api' ? 'api' : 'ui',
-      status: (['passed', 'failed', 'skipped'].includes(str(r.status)) ? r.status : 'failed') as TestResult['status'],
-      error: r.error ? str(r.error) : undefined,
-      durationMs: num(r.durationMs),
-      evidence: {
-        screenshot: e.screenshot ? str(e.screenshot) : undefined,
-        video: e.video ? str(e.video) : undefined,
-        trace: e.trace ? str(e.trace) : undefined,
-        har: e.har ? str(e.har) : undefined,
-        note: e.note ? str(e.note) : undefined,
-        specSource: e.specSource ? str(e.specSource) : undefined,
-        checks: Array.isArray(e.checks) ? arr<Raw>(e.checks).map((c) => ({ label: str(c.label ?? c.name), passed: Boolean(c.passed) })) : undefined,
-        failedStep: e.failedStep ? str(e.failedStep) : undefined,
-        correlationId: e.correlationId ? str(e.correlationId) : undefined,
-        retries: typeof e.retries === 'number' ? e.retries : undefined,
-        network: arr<Raw>(e.network).map((n) => ({
-          method: str(n.method, 'GET'),
-          url: str(n.url),
-          status: num(n.status),
-          durationMs: num(n.durationMs),
-          correlationId: n.correlationId ? str(n.correlationId) : undefined,
-          requestBody: n.requestBody ? str(n.requestBody) : undefined,
-          responseBody: n.responseBody ? str(n.responseBody) : undefined,
-        })),
-        console: arr<Raw>(e.console).map((c) => ({
-          level: (['log', 'info', 'warn', 'error'].includes(str(c.level)) ? c.level : 'log') as 'log',
-          text: str(c.text),
-          ts: c.ts ? str(c.ts) : undefined,
-        })),
-      },
-    }
-  })
+  const file = (v: unknown) => (v ? root + str(v) : undefined)
+  const load = async <T>(v: unknown): Promise<T[]> => (v ? arr<T>((await api.get<unknown>(root + str(v)).catch(() => ({ data: [] }))).data) : [])
+  return Promise.all(
+    arr<Raw>(data).map(async (r): Promise<TestResult> => {
+      const e = (r.evidence ?? {}) as Raw
+      const failed = r.status === 'failed'
+      const [network, consoleLines] = failed ? await Promise.all([load<Raw>(e.network), load<string>(e.console)]) : [[], []]
+      const calls = network.map((n) => ({ method: str(n.method, 'GET'), url: str(n.url), status: num(n.status), durationMs: num(n.durationMs), correlationId: n.correlationId ? str(n.correlationId) : undefined }))
+      return {
+        scenarioId: str(r.scenarioId),
+        layer: r.layer === 'api' ? 'api' : 'ui',
+        status: r.status === 'flaky' ? 'passed' : r.status === 'skipped' ? 'skipped' : failed ? 'failed' : 'passed',
+        error: r.error ? str(r.error) : undefined,
+        durationMs: num(r.durationMs),
+        evidence: {
+          screenshot: file(e.screenshot),
+          video: file(e.video),
+          trace: file(e.trace),
+          har: file(e.har),
+          correlationId: calls.find((c) => c.status >= 500)?.correlationId,
+          retries: r.status === 'flaky' ? Math.max(1, num(r.retries)) : undefined,
+          network: calls,
+          console: consoleLines.map((text) => ({ level: 'error' as const, text: str(text) })),
+        },
+      }
+    }),
+  )
 }
 
 export function normalizeCategory(v: unknown): VerdictCategory {
@@ -191,7 +192,7 @@ export function normalizeCategory(v: unknown): VerdictCategory {
 function mapLogLines(v: unknown): LogLine[] {
   return arr<Raw | string>(v).map((l, i) => {
     if (typeof l === 'string') {
-      const stack = /^\s+at\s|^\s*(Caused by|Traceback|File ")/.test(l)
+      const stack = / STACK |^\s+at\s|^\s*(Caused by|Traceback|File ")/.test(l)
       const level = /\bERROR\b/i.test(l) ? 'error' : /\bWARN/i.test(l) ? 'warn' : 'info'
       return { n: i + 1, text: l, level, stack }
     }
@@ -211,45 +212,53 @@ export async function getAnalysis(runId: string): Promise<Analysis[]> {
     const c = num(a.confidence)
     return {
       scenarioId: str(a.scenarioId),
-      category: normalizeCategory(a.category),
-      confidence: c > 1 ? c / 100 : c,
+      // "needs_review" is a flag here, not a category: show the rule's category with low confidence.
+      category: normalizeCategory(a.category === 'needs_review' ? a.ruleCategory : a.category),
+      confidence: a.category === 'needs_review' ? Math.min(c, 0.59) : c,
       explanation: str(a.explanation),
-      logLines: mapLogLines(a.logLines),
+      logLines: mapLogLines(((a.evidence ?? {}) as Raw).logLines),
     }
   })
 }
 
 /* ------------------------------------------------------------------ Tickets */
 
-export async function getTickets(runId: string): Promise<Ticket[]> {
-  const { data } = await api.get<unknown>(`/api/runs/${encodeURIComponent(runId)}/tickets`)
-  return arr<Raw>(data).map((t) => {
-    const d = t.draft as Raw | undefined
-    const c = t.comment as Raw | undefined
-    return {
-      scenarioId: str(t.scenarioId),
-      comment: c && typeof c === 'object' ? { ts: str(c.ts), body: str(c.body) } : undefined,
-      jiraKey: t.jiraKey ? str(t.jiraKey) : undefined,
-      url: t.url ? str(t.url) : undefined,
-      draft: d
-        ? {
-            title: str(d.title),
-            steps: arr<string>(d.steps).map(String),
-            expected: str(d.expected),
-            actual: str(d.actual),
-            rootCause: str(d.rootCause),
-            severity: (['critical', 'major', 'minor', 'trivial'].includes(str(d.severity)) ? d.severity : 'major') as 'major',
-            attachments: arr<string>(d.attachments).map(String),
-          }
-        : undefined,
-    }
-  })
+const SEVERITY: Record<string, TicketDraft['severity']> = { critical: 'critical', high: 'major', medium: 'minor', low: 'trivial' }
+
+function mapTicket(t: Raw, scenarioId: string): Ticket {
+  return {
+    id: str(t.id),
+    scenarioId,
+    comment: t.status === 'commented' ? { ts: '', body: 'The same failure was seen again, so a comment was added to the open issue.' } : undefined,
+    jiraKey: t.key ? str(t.key) : undefined,
+    url: t.url ? str(t.url) : undefined,
+    draft: {
+      title: str(t.title),
+      steps: arr<string>(t.stepsToReproduce).map(String),
+      expected: str(t.expected),
+      actual: str(t.actual),
+      rootCause: str(t.rootCause),
+      severity: SEVERITY[str(t.severity)] ?? 'minor',
+      attachments: arr<string>(t.evidence).map((p) => str(p).split('/').slice(-2).join('/')),
+    },
+  }
 }
 
-/** Not in the API spec: filing a Jira ticket from a draft (approval when auto-creation is off). */
-export function createTicket(_runId: string, _scenarioId: string): Promise<Ticket> {
-  return pendingContract('tickets.create')
+/** The backend writes one ticket per root cause; the case files look tickets up per scenario, so it is listed for each one. */
+export async function getTickets(runId: string): Promise<Ticket[]> {
+  const { data } = await api.get<unknown>(`/api/runs/${encodeURIComponent(runId)}/tickets`)
+  return arr<Raw>(data).flatMap((t) => arr<string>(t.scenarioIds).map((id) => mapTicket(t, id)))
 }
+
+/** Files the draft in Jira, or comments on its issue when it was already filed. */
+export async function createTicket(runId: string, scenarioId: string): Promise<Ticket> {
+  const ticket = (await getTickets(runId)).find((t) => t.scenarioId === scenarioId)
+  if (!ticket?.id) throw new ApiError('http', 'There is no draft for this case.', { status: 404 })
+  const { data } = await api.post<Raw>(`/api/tickets/${encodeURIComponent(ticket.id)}/send`)
+  return mapTicket(data, scenarioId)
+}
+
+export const ticketMarkdownUrl = (ticketId: string) => `${API_BASE_URL}/api/tickets/${encodeURIComponent(ticketId)}/markdown`
 
 /* ------------------------------------------------------------------ Not in the API spec */
 
@@ -266,13 +275,13 @@ export function getHealProposals(_runId: string): Promise<HealProposal[]> {
   return pendingContract('healer.proposals')
 }
 
-/** US-12: checkpoints where the agent waits for a person. */
-export function getCheckpoints(_runId: string): Promise<Checkpoint[]> {
-  return pendingContract('checkpoints.list')
+/** US-12: checkpoints where the agent waits for a person. Only the scenarios checkpoint pauses a run today. */
+export async function getCheckpoints(runId: string): Promise<Checkpoint[]> {
+  return (await api.get<Checkpoint[]>(`/api/runs/${encodeURIComponent(runId)}/checkpoints`)).data
 }
 
-export function decideCheckpoint(_runId: string, _id: string, _approved: boolean, _comment?: string): Promise<void> {
-  return pendingContract('checkpoints.decide')
+export async function decideCheckpoint(runId: string, id: string, approved: boolean, comment?: string): Promise<void> {
+  await api.post(`/api/runs/${encodeURIComponent(runId)}/checkpoints/${encodeURIComponent(id)}`, { approved, comment })
 }
 
 /* ------------------------------------------------------------------ Events (SSE) */
@@ -294,16 +303,18 @@ export function subscribeRunEvents(
   source.onmessage = (msg) => {
     try {
       const raw = JSON.parse(msg.data as string) as Raw
-      const agent = str(raw.agent).toLowerCase()
-      if (!(AGENTS as readonly string[]).includes(agent)) return
       const status = str(raw.status)
-      const checkpoint = str(raw.checkpoint)
+      const failed = status === 'failed'
+      // The backend's "requirements" agent is the Reader here. "setup" is a pre-flight check: shown only when it fails.
+      const agent = raw.agent === 'requirements' || (raw.agent === 'setup' && failed) ? 'reader' : str(raw.agent)
+      if (!(AGENTS as readonly string[]).includes(agent)) return
+      const waiting = agent === 'planner' && status === 'info' && str(raw.message).startsWith('Waiting for scenario approval')
       onEvent({
         agent: agent as RunEvent['agent'],
-        status: (['started', 'progress', 'done', 'error', 'waiting'].includes(status) ? status : 'progress') as RunEvent['status'],
+        status: waiting ? 'waiting' : failed ? 'error' : status === 'started' || status === 'done' ? status : 'progress',
         message: str(raw.message),
         ts: str(raw.ts, new Date().toISOString()),
-        checkpoint: ['scenarios', 'scripts', 'tickets', 'fixes'].includes(checkpoint) ? (checkpoint as CheckpointKind) : undefined,
+        checkpoint: waiting ? ('scenarios' satisfies CheckpointKind) : undefined,
       })
     } catch {
       // Ignore malformed events; never log payloads.

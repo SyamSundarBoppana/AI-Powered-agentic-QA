@@ -3,8 +3,8 @@ import axios, { AxiosError, type AxiosInstance } from 'axios'
 /**
  * Shared Axios client for the Agentic QA backend.
  *
- * Base URL: VITE_API_URL (spec default http://localhost:5000). Set it to an empty
- * string to run with no backend at all (live screens then show "Backend not connected").
+ * Base URL: VITE_API_URL. Unset = same origin: the Vite dev server forwards /api to the
+ * backend (see vite.config.ts). Set it to an empty string to run with no backend at all (live screens then show "Backend not connected").
  *
  * Security rules for this file and every service:
  *  - Never log request bodies, headers or responses (they may hold credentials).
@@ -12,10 +12,9 @@ import axios, { AxiosError, type AxiosInstance } from 'axios'
  */
 
 const envUrl = import.meta.env.VITE_API_URL as string | undefined
-const rawBaseUrl = envUrl === undefined ? 'http://localhost:5000' : envUrl.trim()
 
-export const API_BASE_URL = rawBaseUrl.replace(/\/+$/, '')
-export const isApiConfigured = API_BASE_URL.length > 0
+export const API_BASE_URL = (envUrl ?? '').trim().replace(/\/+$/, '')
+export const isApiConfigured = envUrl === undefined || API_BASE_URL.length > 0
 
 export const api: AxiosInstance = axios.create({
   baseURL: API_BASE_URL || undefined,
@@ -31,8 +30,21 @@ api.interceptors.request.use((config) => {
 
 api.interceptors.response.use(
   (response) => response,
-  (error: unknown) => Promise.reject(toApiError(error)),
+  (error: unknown) => {
+    const e = toApiError(error)
+    if (e.status === 401) unauthorized?.()
+    return Promise.reject(e)
+  },
 )
+
+let unauthorized: (() => void) | undefined
+/** Called when the session is missing or expired. Returns an unsubscribe function. */
+export function onUnauthorized(fn: () => void): () => void {
+  unauthorized = fn
+  return () => {
+    if (unauthorized === fn) unauthorized = undefined
+  }
+}
 
 /** Absolute URL for a static evidence file (`/evidence/...`) served by the backend. */
 export function evidenceUrl(path: string | undefined): string | undefined {
@@ -64,7 +76,7 @@ export function toApiError(error: unknown): ApiError {
   if (error instanceof AxiosError) {
     if (error.cause instanceof ApiError) return error.cause
     if (!error.response) {
-      return new ApiError('network', `Could not reach the backend at ${API_BASE_URL}. Is it running?`)
+      return new ApiError('network', `Could not reach the backend${API_BASE_URL ? ` at ${API_BASE_URL}` : ''}. Is it running?`)
     }
     const data = error.response.data as { message?: unknown } | undefined
     const message =

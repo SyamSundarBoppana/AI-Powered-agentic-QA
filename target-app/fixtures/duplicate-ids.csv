@@ -1,7 +1,7 @@
 student_id,first_name,last_name,grade,dob
-S201,Ava,Thompson,6,209-02-11
-S202,Liam,Carter,7,208-03-12
+S201,Ava,Thompson,6,2009-02-11
+S202,Liam,Carter,7,2008-03-12
 S201,Noah,Reddy,8,2010-04-13
-S203,Emma,Patel,9,209-05-14
-S202,Mia,Johnson,10,208-06-15
+S203,Emma,Patel,9,2009-05-14
+S202,Mia,Johnson,10,2008-06-15
 S204,Ethan,Brown,5,2010-07-16
